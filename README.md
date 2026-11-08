@@ -119,8 +119,8 @@ Preflight is built natively around **Vultr Serverless Inference**:
 
 ### 1. Clone & Configure
 ```bash
-git clone https://github.com/mohamadreza1368/Vultr_Hackathon.git
-cd Vultr_Hackathon
+git clone https://github.com/moayedinia/Preflight.git
+cd Preflight
 
 # Copy sample environment configuration
 cp .env.example .env
