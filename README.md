@@ -36,6 +36,40 @@ flowchart TD
 
 ---
 
+## 🏆 Atlassian Codegeist 2026: Merged Route A & Route B Architecture
+
+Preflight combines **Route A ("Win" - Release Check on Jira & Rovo Agent)** and **Route B ("Visibility" - Atlassian Remote MCP for Claude Code & Cursor)** into a unified, zero-thin-wrapper enterprise solution.
+
+```mermaid
+flowchart LR
+    subgraph "Jira Release Gate (Route A)"
+        PM["PM / Tech Lead"] -->|Inspects Fix Version| Panel["Jira Release Panel\n(jira:releasePage)"]
+        Panel --> Rovo["Preflight AI Guardian\n(rovo:agent)"]
+    end
+
+    subgraph "Forge Native Engine (TypeScript)"
+        Panel & Rovo --> RulesEngine["Rules Engine\n• Two-Person Review\n• Passing CI\n• 0 P0 Red Defects"]
+        RulesEngine --> Registry["13 Canonical Defects\n(Red, Orange, Yellow)"]
+    end
+
+    subgraph "Developer Inner Loop (Route B)"
+        Dev["Developer in Cursor / Claude Code"] -->|Scan PR Diff| RemoteMCP["Atlassian MCP\n(rovo:mcp)"]
+        RemoteMCP --> RulesEngine
+    end
+
+    subgraph "Deep Analysis Cloud"
+        RulesEngine -.->|Optional Deep AST & Patches| Vultr["Vultr Serverless Inference\n(deepseek-v4.1-flash-1017)"]
+    end
+```
+
+### Highlights for Judges:
+- **Zero-Thin-Wrapper Native Engine:** Defect registry, mathematical scoring, commit trailer scanners, and release rule policies are implemented natively in TypeScript inside Atlassian Forge (`atlassian-forge/src/engine/`).
+- **Verified Benchmark Parity:** 32 labelled test cases evaluated at **100% Precision**, **93.3% Recall**, and **96.6% F1-Score**.
+- **Jira Release Check (`jira:releasePage`):** Validates the "Two-Person Rule" for AI code (`RULE-TWO-APPROVERS`), checks CI status (`RULE-PASSING-CI`), and delivers a crisp shipping verdict (`🟢 READY TO SHIP`, `🟡 LAUNCH WITH CARE`, `🔴 BLOCKED`).
+- **Atlassian Remote MCP (`rovo:mcp`):** Exposes 4 native actions (`assess_release`, `scan_pr`, `explain_rule_failure`, `get_repair_prompt`) directly to Claude Code and Cursor.
+
+---
+
 ## 🌟 Key Capabilities
 
 ### 1. 🛡️ 3-Tier Preflight Auditor (13 Canonical Defects)

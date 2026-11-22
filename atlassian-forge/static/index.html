@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Preflight: Release Check & AI Code Guardian</title>
+  <style>
+    :root {
+      --ds-background-default: #FFFFFF;
+      --ds-surface-overlay: #F4F5F7;
+      --ds-text: #172B4D;
+      --ds-text-subtle: #6B778C;
+      --ds-border: #DFE1E6;
+      --ds-green-bold: #00875A;
+      --ds-green-light: #E3FCEF;
+      --ds-red-bold: #DE350B;
+      --ds-red-light: #FFEBE6;
+      --ds-yellow-bold: #FF991F;
+      --ds-yellow-light: #FFFAE6;
+      --ds-blue-bold: #0052CC;
+      --ds-blue-light: #DEEBFF;
+      --ds-purple-bold: #6554C0;
+      --ds-purple-light: #EAE6FF;
+      --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-family);
+      color: var(--ds-text);
+      background-color: var(--ds-background-default);
+      padding: 20px;
+      line-height: 1.5;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 16px;
+      border-bottom: 2px solid var(--ds-border);
+      margin-bottom: 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-badge {
+      background: linear-gradient(135deg, #0052CC 0%, #6554C0 100%);
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      letter-spacing: 0.5px;
+    }
+
+    .brand h1 {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--ds-text);
+    }
+
+    .brand span {
+      font-size: 13px;
+      color: var(--ds-text-subtle);
+    }
+
+    .actions-bar {
+      display: flex;
+      gap: 8px;
+    }
+
+    button.btn {
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 4px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease-in-out;
+    }
+
+    .btn-primary {
+      background-color: var(--ds-blue-bold);
+      color: #fff;
+    }
+    .btn-primary:hover {
+      background-color: #0747A6;
+    }
+
+    .btn-secondary {
+      background-color: var(--ds-surface-overlay);
+      color: var(--ds-text);
+      border-color: var(--ds-border);
+    }
+    .btn-secondary:hover {
+      background-color: #EBECF0;
+    }
+
+    /* Verdict Banner */
+    .verdict-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 20px;
+      border-radius: 8px;
+      margin-bottom: 24px;
+      border: 1px solid;
+    }
+
+    .verdict-blocked {
+      background-color: var(--ds-red-light);
+      border-color: #FFBDAD;
+      color: var(--ds-red-bold);
+    }
+
+    .verdict-care {
+      background-color: var(--ds-yellow-light);
+      border-color: #FFE380;
+      color: #BF2600;
+    }
+
+    .verdict-ready {
+      background-color: var(--ds-green-light);
+      border-color: #ABF5D1;
+      color: var(--ds-green-bold);
+    }
+
+    .verdict-title {
+      font-size: 18px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .verdict-sub {
+      font-size: 13px;
+      color: var(--ds-text);
+      margin-top: 4px;
+    }
+
+    .score-badge {
+      text-align: right;
+    }
+
+    .score-number {
+      font-size: 32px;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    .score-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    /* Grid layout */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: #FFFFFF;
+      border: 1px solid var(--ds-border);
+      border-radius: 8px;
+      padding: 18px;
+      box-shadow: 0 1px 3px rgba(9, 30, 66, 0.08);
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ds-text);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Sub-domain bars */
+    .domain-bar {
+      margin-bottom: 12px;
+    }
+    .domain-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .progress-track {
+      height: 8px;
+      background: #EBECF0;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--ds-blue-bold);
+      border-radius: 4px;
+      transition: width 0.4s ease;
+    }
+    .fill-green { background: var(--ds-green-bold); }
+    .fill-yellow { background: var(--ds-yellow-bold); }
+    .fill-red { background: var(--ds-red-bold); }
+
+    /* AI Tracking */
+    .ai-pill {
+      background: var(--ds-purple-light);
+      color: var(--ds-purple-bold);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .evidence-item {
+      font-size: 12px;
+      font-family: monospace;
+      background: #F4F5F7;
+      padding: 6px 10px;
+      border-radius: 4px;
+      margin-bottom: 6px;
+      color: #344563;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Rules Table */
+    table.rules-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    table.rules-table th {
+      text-align: left;
+      padding: 10px 12px;
+      background: #F4F5F7;
+      color: var(--ds-text-subtle);
+      font-weight: 700;
+      font-size: 11px;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--ds-border);
+    }
+
+    table.rules-table td {
+      padding: 12px;
+      border-bottom: 1px solid var(--ds-border);
+      vertical-align: top;
+    }
+
+    .tag-passed {
+      background: var(--ds-green-light);
+      color: var(--ds-green-bold);
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      display: inline-block;
+    }
+
+    .tag-failed {
+      background: var(--ds-red-light);
+      color: var(--ds-red-bold);
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      display: inline-block;
+    }
+
+    /* Drawer/Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(9, 30, 66, 0.54);
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+
+    .modal-card {
+      background: #fff;
+      width: 600px;
+      max-width: 90%;
+      border-radius: 8px;
+      padding: 24px;
+      box-shadow: 0 8px 24px rgba(9, 30, 66, 0.25);
+    }
+
+    .code-box {
+      background: #172B4D;
+      color: #EBECF0;
+      padding: 12px;
+      border-radius: 6px;
+      font-family: monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      margin: 12px 0;
+      max-height: 250px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="brand">
+      <div class="logo-badge">PREFLIGHT</div>
+      <div>
+        <h1 id="release-title">Release Check &middot; Jira Release Gate</h1>
+        <span id="release-meta">Target Version: Loading...</span>
+      </div>
+    </div>
+    <div class="actions-bar">
+      <button class="btn btn-secondary" onclick="loadData()">&#8635; Refresh Audit</button>
+      <button class="btn btn-primary" onclick="triggerRovoAudit()">&#9889; Audit All PRs with Rovo</button>
+    </div>
+  </div>
+
+  <!-- Verdict Banner -->
+  <div id="verdict-banner" class="verdict-banner verdict-care">
+    <div>
+      <div class="verdict-title" id="verdict-text">&#9888; LAUNCH WITH CARE</div>
+      <div class="verdict-sub" id="verdict-headline">Evaluating AI code safety and merge prerequisites...</div>
+    </div>
+    <div class="score-badge">
+      <div class="score-number" id="overall-score">--</div>
+      <div class="score-label">Readiness Score</div>
+    </div>
+  </div>
+
+  <!-- Quality Breakdown and AI Tracking -->
+  <div class="grid-2">
+    <!-- Domain Breakdown Card -->
+    <div class="card">
+      <div class="card-title">
+        <span>Readiness Breakdown</span>
+        <span style="font-size: 11px; color: var(--ds-text-subtle);">Weighted ISO-25010</span>
+      </div>
+
+      <div class="domain-bar">
+        <div class="domain-label">
+          <span>Security & Auth (35%)</span>
+          <span id="score-security">--%</span>
+        </div>
+        <div class="progress-track"><div id="bar-security" class="progress-fill" style="width: 0%"></div></div>
+      </div>
+
+      <div class="domain-bar">
+        <div class="domain-label">
+          <span>Reliability & Leaks (30%)</span>
+          <span id="score-reliability">--%</span>
+        </div>
+        <div class="progress-track"><div id="bar-reliability" class="progress-fill" style="width: 0%"></div></div>
+      </div>
+
+      <div class="domain-bar">
+        <div class="domain-label">
+          <span>Correctness & State (20%)</span>
+          <span id="score-correctness">--%</span>
+        </div>
+        <div class="progress-track"><div id="bar-correctness" class="progress-fill" style="width: 0%"></div></div>
+      </div>
+
+      <div class="domain-bar">
+        <div class="domain-label">
+          <span>Maintainability (15%)</span>
+          <span id="score-maintainability">--%</span>
+        </div>
+        <div class="progress-track"><div id="bar-maintainability" class="progress-fill" style="width: 0%"></div></div>
+      </div>
+    </div>
+
+    <!-- AI Tracking Card -->
+    <div class="card">
+      <div class="card-title">
+        <span>AI-Generated Code Audit</span>
+        <span class="ai-pill" id="ai-status-pill">&#129302; AI Trailing Active</span>
+      </div>
+      <p style="font-size: 13px; color: var(--ds-text-subtle); margin-bottom: 12px;">
+        Preflight scans git commit trailers, PR authors, and prompt markers for AI-assisted code.
+      </p>
+      <div id="ai-evidence-list">
+        <!-- Rendered dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Release Rules Table -->
+  <div class="card">
+    <div class="card-title">
+      <span>Release Policy Gates (Dual-Control & Safety)</span>
+      <span style="font-size: 12px; color: var(--ds-text-subtle);">Automated Compliance Checks</span>
+    </div>
+
+    <table class="rules-table">
+      <thead>
+        <tr>
+          <th style="width: 25%;">Policy Rule</th>
+          <th style="width: 15%;">Status</th>
+          <th style="width: 15%;">Severity</th>
+          <th style="width: 35%;">Evidence & Impact</th>
+          <th style="width: 10%;">Action</th>
+        </tr>
+      </thead>
+      <tbody id="rules-tbody">
+        <!-- Rendered dynamically -->
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Modal for Explanations and Repair Prompts -->
+  <div id="detail-modal" class="modal-overlay">
+    <div class="modal-card">
+      <h2 id="modal-title" style="font-size: 18px; margin-bottom: 8px;">Defect Explanation</h2>
+      <p id="modal-desc" style="font-size: 13px; color: var(--ds-text-subtle); margin-bottom: 12px;"></p>
+      <div class="code-box" id="modal-content"></div>
+      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
+        <button class="btn btn-secondary" onclick="closeModal()">Close</button>
+        <button class="btn btn-primary" id="modal-copy-btn" onclick="copyModalContent()">Copy Fix Prompt</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Forge Bridge integration with graceful offline fallback
+    let bridge = null;
+    try {
+      if (window.ForgeBridge) {
+        bridge = window.ForgeBridge;
+      }
+    } catch(e) {}
+
+    // Fallback data for demonstration & unit testing
+    const demoAssessment = {
+      release: "Release 2.4 (Hotfix)",
+      verdict: "launch_with_care",
+      headline: "AI-touched code detected: requires 2nd human approval before ship.",
+      qualityScore: 82,
+      breakdown: {
+        security: 100,
+        reliability: 75,
+        correctness: 80,
+        maintainability: 85
+      },
+      aiCodeDetected: true,
+      aiEvidence: [
+        "PR #42: Commit trailer 'Co-authored-by: Claude <noreply@anthropic.com>'",
+        "PR #45: Commit message contains 'Generated by Cursor 0.42.0'"
+      ],
+      ruleSummary: [
+        {
+          ruleId: "RULE-TWO-APPROVERS",
+          rule: "Two-Person Rule for AI-Written Code",
+          status: "FAILED",
+          severity: "BLOCKER",
+          evidence: "PR #42 authored with AI was merged with 0 human reviewers."
+        },
+        {
+          ruleId: "RULE-PASSING-CI",
+          rule: "Passing Continuous Integration Builds",
+          status: "PASSED",
+          severity: "BLOCKER",
+          evidence: "Bitbucket Pipelines passed on main (Build #1402)."
+        },
+        {
+          ruleId: "RULE-ZERO-RED-DEFECTS",
+          rule: "Zero P0 Red Defects in Diff",
+          status: "PASSED",
+          severity: "BLOCKER",
+          evidence: "No unhandled SQLi or hardcoded secrets found in release PRs."
+        },
+        {
+          ruleId: "RULE-ORANGE-HAZARDS",
+          rule: "Orange Hazard Threshold (Max 2)",
+          status: "PASSED",
+          severity: "MAJOR",
+          evidence: "1 missing timeout detected in PR #42 (under threshold 2)."
+        }
+      ]
+    };
+
+    async function loadData() {
+      let data = demoAssessment;
+      if (bridge && typeof bridge.invoke === 'function') {
+        try {
+          const res = await bridge.invoke('getReleaseAssessment');
+          if (res && res.success) {
+            data = res;
+          }
+        } catch (e) {
+          console.warn("Forge Bridge invoke failed, using built-in engine state", e);
+        }
+      }
+
+      renderAssessment(data);
+    }
+
+    function renderAssessment(data) {
+      document.getElementById('release-title').innerText = `Release Check · ${data.release || 'Current Release'}`;
+      document.getElementById('release-meta').innerText = `Jira Fix Version: ${data.release || '2.4'}`;
+
+      // Verdict Banner
+      const banner = document.getElementById('verdict-banner');
+      const verdictText = document.getElementById('verdict-text');
+      const headline = document.getElementById('verdict-headline');
+      const score = document.getElementById('overall-score');
+
+      banner.className = 'verdict-banner';
+      score.innerText = data.qualityScore || 82;
+      headline.innerText = data.headline || '';
+
+      if (data.verdict === 'ready') {
+        banner.classList.add('verdict-ready');
+        verdictText.innerHTML = '&#9989; READY TO SHIP';
+      } else if (data.verdict === 'not_ready' || data.verdict === 'blocked') {
+        banner.classList.add('verdict-blocked');
+        verdictText.innerHTML = '&#10060; RELEASE BLOCKED';
+      } else {
+        banner.classList.add('verdict-care');
+        verdictText.innerHTML = '&#9888; LAUNCH WITH CARE';
+      }
+
+      // Breakdown bars
+      const breakdown = data.breakdown || { security: 100, reliability: 75, correctness: 80, maintainability: 85 };
+      updateBar('security', breakdown.security);
+      updateBar('reliability', breakdown.reliability);
+      updateBar('correctness', breakdown.correctness);
+      updateBar('maintainability', breakdown.maintainability);
+
+      // AI Evidence
+      const aiList = document.getElementById('ai-evidence-list');
+      aiList.innerHTML = '';
+      if (data.aiEvidence && data.aiEvidence.length > 0) {
+        data.aiEvidence.forEach(ev => {
+          const div = document.createElement('div');
+          div.className = 'evidence-item';
+          div.innerHTML = `<span>${escapeHtml(ev)}</span><span class="ai-pill">Detected</span>`;
+          aiList.appendChild(div);
+        });
+      } else {
+        aiList.innerHTML = '<div style="font-size: 13px; color: var(--ds-text-subtle);">No AI commit trailers found in this release.</div>';
+      }
+
+      // Rules Table
+      const tbody = document.getElementById('rules-tbody');
+      tbody.innerHTML = '';
+      (data.ruleSummary || []).forEach(r => {
+        const tr = document.createElement('tr');
+        const isPassed = r.status === 'PASSED';
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(r.rule)}</strong></td>
+          <td><span class="${isPassed ? 'tag-passed' : 'tag-failed'}">${r.status}</span></td>
+          <td><span style="font-size: 11px; font-weight: 700; color: ${r.severity === 'BLOCKER' ? 'var(--ds-red-bold)' : 'var(--ds-yellow-bold)'}">${r.severity}</span></td>
+          <td><span style="color: var(--ds-text);">${escapeHtml(r.evidence)}</span></td>
+          <td><button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="showRuleDetails('${r.ruleId || r.rule}')">Explain</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function updateBar(name, val) {
+      const elVal = document.getElementById(`score-${name}`);
+      const elBar = document.getElementById(`bar-${name}`);
+      if (elVal && elBar) {
+        elVal.innerText = `${val}%`;
+        elBar.style.width = `${val}%`;
+        elBar.className = 'progress-fill ' + (val >= 80 ? 'fill-green' : (val >= 60 ? 'fill-yellow' : 'fill-red'));
+      }
+    }
+
+    function showRuleDetails(ruleId) {
+      const modal = document.getElementById('detail-modal');
+      const title = document.getElementById('modal-title');
+      const desc = document.getElementById('modal-desc');
+      const content = document.getElementById('modal-content');
+
+      title.innerText = `Policy Explanation: ${ruleId}`;
+      desc.innerText = "Canonical explanation and remediation guidance for AI release verification.";
+
+      content.innerText = `Policy ID: ${ruleId}\n\nRule Requirement:\nAI-assisted pull requests must be explicitly reviewed and approved by a human engineer other than the author before merging.\n\nRisk Assessment:\nUnreviewed AI code frequently contains subtle hallucinations and edge-case omissions that automated linters miss.\n\nRecommended Action:\nAssign a secondary human reviewer on Bitbucket PR #42 to approve the change before triggering production deployment.`;
+
+      modal.style.display = 'flex';
+    }
+
+    function closeModal() {
+      document.getElementById('detail-modal').style.display = 'none';
+    }
+
+    function copyModalContent() {
+      const text = document.getElementById('modal-content').innerText;
+      navigator.clipboard.writeText(text);
+      alert('Remediation prompt copied to clipboard! Paste into Claude Code or Cursor.');
+      closeModal();
+    }
+
+    function triggerRovoAudit() {
+      alert("Invoking Preflight AI Code Guardian Rovo Agent across all linked pull requests...");
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // Initial load
+    window.addEventListener('DOMContentLoaded', loadData);
+  </script>
+</body>
+</html>

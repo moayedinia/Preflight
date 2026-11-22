@@ -908,6 +908,28 @@ def review_git_diff(payload: DiffReviewRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Review failed: {str(e)}")
 
+class PreflightScanDiffRequest(BaseModel):
+    diff_text: str = Field(..., max_length=500_000)
+    repo_name: Optional[str] = Field(None, max_length=100)
+    file_path: Optional[str] = Field(None, max_length=255)
+
+@app.post("/api/v1/review/scan-diff", dependencies=[Depends(verify_api_key)])
+def scan_diff_endpoint(payload: PreflightScanDiffRequest):
+    """
+    Codegeist 2026 Unified Diff Scanner (Route B + Route A Engine):
+    Scans a Git diff for AI code patterns and canonical Preflight defects,
+    returning structured findings, severity breakdown, and shipping readiness score.
+    """
+    from app.core.preflight import scan_diff_for_canonical_defects, compute_preflight_scoring
+    findings = scan_diff_for_canonical_defects(payload.diff_text, payload.file_path)
+    score_report = compute_preflight_scoring(findings)
+    return {
+        "status": "success",
+        "repository": payload.repo_name or "active-repo",
+        "score_report": score_report,
+        "findings": findings
+    }
+
 class PreflightReportRequest(BaseModel):
     repo_name: Optional[str] = Field(None, max_length=100)
     custom_code: Optional[str] = Field(None, max_length=500_000)

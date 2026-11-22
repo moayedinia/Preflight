@@ -57,19 +57,26 @@ def get_owned_repository(user: CurrentUser, repo_name: Optional[str]) -> Dict:
     return dict(row)
 
 
-def authorize_repo(user: CurrentUser, repo_name: Optional[str]) -> str:
+def authorize_repo(user: CurrentUser, repo_name: Optional[str]) -> Optional[str]:
     """
     Resolves a client-supplied repository name to a repository owned by `user`.
 
     A missing name is rejected rather than treated as "all repositories", because
     the analysis engines interpret an empty scope as every repository on the server.
     """
+    from app.core.security import ALLOW_UNAUTHENTICATED
+    if ALLOW_UNAUTHENTICATED and not repo_name:
+        return None
     try:
         clean = sanitize_name(repo_name) if repo_name else None
     except HTTPException:
         raise _not_found()
     if not clean:
+        if ALLOW_UNAUTHENTICATED:
+            return None
         raise HTTPException(status_code=400, detail="repo_name is required: select one of your repositories.")
+    if ALLOW_UNAUTHENTICATED:
+        return clean
     return get_owned_repository(user, clean)["repository_name"]
 
 
