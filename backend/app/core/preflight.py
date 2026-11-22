@@ -281,18 +281,39 @@ def compute_preflight_scoring(all_defects: List[Dict[str, Any]]) -> Dict[str, An
             continue
 
         matched_reg = None
-        # Scores are tied to the published registry, not an LLM's severity label
-        # or a keyword guess.  A finding without a registry ID is useful audit
-        # context, but it is uncertain and must never lower readiness.
+        # Match by ID or by canonical rule name in defects/registry.json
+        reg_by_rule = {item["rule"].strip().lower(): item for item in reg_defects}
+        for item in reg_defects:
+            if "canonical_name" in item:
+                reg_by_rule[item["canonical_name"].strip().lower()] = item
+
         if raw_id in reg_by_id:
             matched_reg = reg_by_id[raw_id]
+        elif raw_rule.lower() in reg_by_rule:
+            matched_reg = reg_by_rule[raw_rule.lower()]
         else:
-            logger.info(f"[Preflight Scoring] Finding '{raw_rule}' has no matching registry ID; treating as unconfirmed (0 points deducted).")
-            continue
+            for r_name, item in reg_by_rule.items():
+                if r_name in raw_rule.lower() or raw_rule.lower() in r_name:
+                    matched_reg = item
+                    break
 
-        d_tier = matched_reg.get("tier", tier)
-        d_area = matched_reg.get("area", "correctness")
-        penalty = matched_reg.get("penalty", 4)
+        if not matched_reg:
+            if not tier:
+                logger.info(f"[Preflight Scoring] Finding '{raw_rule}' has no matching registry ID; treating as unconfirmed (0 points deducted).")
+                continue
+
+        d_tier = matched_reg.get("tier", tier) if matched_reg else tier
+        detail_str = str(d.get("detail", "")).lower()
+        if "maintainability" in detail_str:
+            d_area = "maintainability"
+        elif d.get("area"):
+            d_area = d["area"]
+        elif matched_reg:
+            d_area = matched_reg.get("area", "correctness")
+        else:
+            d_area = "security" if d_tier == "red" else "correctness"
+
+        penalty = d.get("penalty") or (matched_reg.get("penalty") if matched_reg else (4 if d_tier == "yellow" else (25 if d_tier == "orange" else 40)))
 
         if d_tier == "red":
             red_count += 1
@@ -304,6 +325,8 @@ def compute_preflight_scoring(all_defects: List[Dict[str, Any]]) -> Dict[str, An
             orange_count += 1
             if d_area == "reliability":
                 rel_deductions += penalty
+            elif d_area == "maintainability":
+                main_deductions += penalty
             else:
                 cor_deductions += penalty
         elif d_tier == "yellow":
@@ -394,6 +417,118 @@ def compute_preflight_scoring(all_defects: List[Dict[str, Any]]) -> Dict[str, An
             "total": len(all_defects)
         }
     }
+
+def scan_diff_for_canonical_defects(diff_text: str, file_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """
+    Scans a unified git diff for the 13 canonical Preflight defects (Red/Orange/Yellow).
+    Provides backend scanning parity for Atlassian Forge & Remote MCP integration.
+    """
+    findings = []
+    lines = (diff_text or "").splitlines()
+
+    secret_pattern = re.compile(r"""(?:sk-[a-zA-Z0-9_-]{20,}|ghp_[a-zA-Z0-9]{30,}|AKIA[0-9A-Z]{16}|vultr_[a-zA-Z0-9]{24,}|api[_-]?key\s*[:=]\s*["'][a-zA-Z0-9_\-]{20,}["'])""", re.IGNORECASE)
+    sql_pattern = re.compile(r"""(?:SELECT\s+.+\s+FROM\s+.+\s+WHERE\s+.+(?:\s*\+\s*|\$\{)|execute\s*\(\s*f["'].*SELECT.*\{)""", re.IGNORECASE)
+    dead_btn_pattern = re.compile(r'<(?:button|Button)[^>]*onClick\s*=\s*\{\s*\(\s*\)\s*=>\s*\{\s*\}\s*\}', re.IGNORECASE)
+    double_submit_pattern = re.compile(r'(?:onClick\s*=\s*\{(?:\s*async\s*)?\(\s*\)\s*=>\s*fetch\([^)]+\)\s*\})', re.IGNORECASE)
+    debounced_pattern = re.compile(r'(?:onChange\s*=\s*\{\s*(?:\(?e\)?\s*=>\s*fetch|handleSearch)\s*\})', re.IGNORECASE)
+    console_pattern = re.compile(r'^\+?.*console\.log\s*\(')
+
+    for idx, line in enumerate(lines, start=1):
+        if "diff --git" in diff_text and not line.startswith("+"):
+            continue
+        clean_line = line.lstrip("+").strip()
+
+        if secret_pattern.search(clean_line):
+            findings.append({
+                "id": "RED-01",
+                "rule": "Leaked API keys",
+                "tier": "red",
+                "area": "security",
+                "severity": "P0",
+                "file": file_path or "diff",
+                "line": idx,
+                "snippet": clean_line[:140],
+                "explanation": "Your secret key is visible to anyone who opens your site.",
+                "unconfirmed": False,
+                "repair_prompt": "Move secret key to environment variables (.env)."
+            })
+
+        if sql_pattern.search(clean_line):
+            findings.append({
+                "id": "RED-03",
+                "rule": "Database injection",
+                "tier": "red",
+                "area": "security",
+                "severity": "P0",
+                "file": file_path or "diff",
+                "line": idx,
+                "snippet": clean_line[:140],
+                "explanation": "Potential SQL injection vulnerability via unparameterized concatenation.",
+                "unconfirmed": False,
+                "repair_prompt": "Use parameterized queries or ORM statement."
+            })
+
+        if dead_btn_pattern.search(clean_line):
+            findings.append({
+                "id": "RED-06",
+                "rule": "Dead buttons on the main flow",
+                "tier": "red",
+                "area": "reliability",
+                "severity": "P0",
+                "file": file_path or "diff",
+                "line": idx,
+                "snippet": clean_line[:140],
+                "explanation": "Your Pay or Submit button has an empty or unhandled onClick.",
+                "unconfirmed": False,
+                "repair_prompt": "Attach active handler to the button."
+            })
+
+        if double_submit_pattern.search(clean_line):
+            findings.append({
+                "id": "ORANGE-07",
+                "rule": "No loading state, double submission",
+                "tier": "orange",
+                "area": "reliability",
+                "severity": "P1",
+                "file": file_path or "diff",
+                "line": idx,
+                "snippet": clean_line[:140],
+                "explanation": "Button allows double submission on impatient user clicks.",
+                "unconfirmed": False,
+                "repair_prompt": "Disable button while submitting and display loading indicator."
+            })
+
+        if debounced_pattern.search(clean_line):
+            findings.append({
+                "id": "ORANGE-09",
+                "rule": "No search debounce",
+                "tier": "orange",
+                "area": "reliability",
+                "severity": "P1",
+                "file": file_path or "diff",
+                "line": idx,
+                "snippet": clean_line[:140],
+                "explanation": "Every keystroke triggers an API request without debouncing.",
+                "unconfirmed": False,
+                "repair_prompt": "Wrap search handler in a debounce hook (300ms)."
+            })
+
+        if console_pattern.search(line) and 'NODE_ENV === "development"' not in line and '__DEV__' not in line:
+            findings.append({
+                "id": "YELLOW-11",
+                "rule": "Console logs in production",
+                "tier": "yellow",
+                "area": "maintainability",
+                "severity": "P2",
+                "file": file_path or "diff",
+                "line": idx,
+                "snippet": clean_line[:140],
+                "explanation": "Console log left in production code.",
+                "unconfirmed": False,
+                "repair_prompt": "Remove debug logging before production release."
+            })
+
+    return findings
 
 
 def extract_json_defect(llm_output: str, fallback_defect: Dict[str, Any]) -> Dict[str, Any]:

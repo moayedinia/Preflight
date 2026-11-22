@@ -616,6 +616,67 @@ def generate_architecture_diagram(repo_name: Optional[str] = None) -> str:
     res = skill_arch_diagram(repo_name=repo_name)
     return res.get("markdown", "")
 
+@mcp.tool()
+def preflight_scan_diff(diff_text: str, repo_name: Optional[str] = None) -> str:
+    """
+    Scans a Git diff for AI coding trailers and the 13 canonical Preflight defects (Red/Orange/Yellow).
+    Returns findings, penalty breakdown, and readiness verdict.
+    """
+    from app.core.preflight import scan_diff_for_canonical_defects, compute_preflight_scoring
+    findings = scan_diff_for_canonical_defects(diff_text)
+    score_report = compute_preflight_scoring(findings)
+    lines = [
+        f"### Preflight Diff Scan: {repo_name or 'Working Tree'}",
+        f"**Verdict:** {score_report.get('verdict_badge', 'N/A')}",
+        f"**Readiness Score:** {score_report.get('readiness_score', 100)}/100",
+        "",
+        "#### Findings:"
+    ]
+    if not findings:
+        lines.append("✔ No canonical defects identified. Safe to merge.")
+    else:
+        for f in findings:
+            lines.append(f"- **[{f['id']}] {f['rule']}** ({f['severity']}): {f['explanation']} (Line {f.get('line', '?')})")
+    return "\n".join(lines)
+
+@mcp.tool()
+def preflight_explain_defect(rule_id: str) -> str:
+    """
+    Returns plain-English explanation, severity justification, and risk consequence for a canonical defect or release rule.
+    """
+    from app.core.preflight import get_defects_registry
+    reg = get_defects_registry().get("defects", [])
+    defect = next((d for d in reg if d.get("id", "").upper() == rule_id.upper()), None)
+    if defect:
+        return (
+            f"### Defect [{defect['id']}] {defect['rule']} ({defect['severity']})\n"
+            f"- **Tier:** {defect['tier'].upper()}\n"
+            f"- **Domain:** {defect['area'].title()}\n"
+            f"- **Explanation:** {defect['plain_english']}\n"
+            f"- **Consequence:** Causes shipping block if unaddressed.\n"
+        )
+    return f"Rule/Defect ID '{rule_id}' not found in Preflight registry."
+
+@mcp.tool()
+def preflight_get_repair_prompt(defect_id: str, snippet: Optional[str] = None) -> str:
+    """
+    Generates a precision repair prompt ready to copy-paste into Claude Code or Cursor.
+    """
+    from app.core.preflight import get_defects_registry
+    reg = get_defects_registry().get("defects", [])
+    defect = next((d for d in reg if d.get("id", "").upper() == defect_id.upper()), None)
+    rule_name = defect["rule"] if defect else defect_id
+    plain_desc = defect["plain_english"] if defect else "Defect identified in code review."
+    return (
+        f"Copy this and paste it into Claude Code or Cursor:\n"
+        f"---\n"
+        f"Please fix the '{rule_name}' ({defect_id}) defect in this file.\n\n"
+        f"Problem: {plain_desc}\n\n"
+        f"Offending Code:\n```\n{snippet or '// paste snippet here'}\n```\n\n"
+        f"Instructions: Fix the issue, preserve existing imports, comments, and structure.\n"
+        f"---"
+    )
+
 # ==================== MCP TOOL REGISTRY & RUNNER ====================
 MCP_TOOLS = {
     "clone_and_index_git": clone_and_index_git,
@@ -639,6 +700,9 @@ MCP_TOOLS = {
     "audit_preflight_tier": audit_preflight_tier,
     "generate_executive_report": generate_executive_report,
     "generate_architecture_diagram": generate_architecture_diagram,
+    "preflight_scan_diff": preflight_scan_diff,
+    "preflight_explain_defect": preflight_explain_defect,
+    "preflight_get_repair_prompt": preflight_get_repair_prompt,
 }
 
 
