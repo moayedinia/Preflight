@@ -125,5 +125,5 @@ permissions:
   external:
     fetch:
       backend:
-        - "https://api.vultrinference.com"
+        - "https://*.openai.com"
         - "https://*.preflight.dev"

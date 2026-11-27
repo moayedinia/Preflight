@@ -1646,13 +1646,13 @@ Respond STRICTLY in valid JSON matching your system prompt schema."""
 
     engine = "heuristic-fallback"
     llm_cfg = get_llm_config()
-    has_api_key = bool(llm_cfg.get("api_key") or os.getenv("VULTR_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY"))
+    has_api_key = bool(llm_cfg.get("api_key") or os.getenv("CUSTOM_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("VULTR_API_KEY"))
     if not has_api_key and os.getenv("TESTING") != "1" and os.getenv("MOCK_LLM") != "1":
         logger.info(f"No AI API key configured; skipping remote LLM Arbiter and activating heuristic fallback for {tier_lower}.")
     else:
         try:
             raw_llm = call_llm(user_prompt, system_prompt, timeout=90)
-            engine = "vultr-inference"
+            engine = "custom-api"
             llm_eval = extract_json_defect(raw_llm, {
                 "is_defect": is_defect,
                 "confidence": confidence,
@@ -1932,7 +1932,7 @@ def run_3tier_preflight_evaluation(
         "confirmed_defects": confirmed_defects,
         "uncertain_findings": uncertain_findings,
         "scoring": scoring,
-        "engine": red_result.get("engine") or orange_result.get("engine") or "vultr-inference",
+        "engine": red_result.get("engine") or orange_result.get("engine") or "custom-api",
         "readiness_score": scoring["readiness_score"],
         "verdict_title": scoring["verdict_title"],
         "verdict_meaning": scoring["verdict_meaning"],
@@ -1984,8 +1984,8 @@ def compile_pure_english_markdown_report(
     orange_repair = orange.get("repair_prompt") or "Copy this and paste it into Lovable / Cursor:\nEnsure all async actions disable triggers and enforce input bounds."
     yellow_repair = yellow.get("repair_prompt") or "Copy this and paste it into Lovable / Cursor:\nStrip development console statements from production builds and create a clear README.md."
 
-    engine = eval_results.get("engine") or red.get("engine") or orange.get("engine") or "vultr-inference"
-    engine_label = "Vultr Serverless Inference (Autonomous Arbiter Spec v4)" if engine == "vultr-inference" else "Heuristic Fallback (Local Static Rules - No LLM Key)"
+    engine = eval_results.get("engine") or red.get("engine") or orange.get("engine") or "custom-api"
+    engine_label = "Custom API Inference (Autonomous Arbiter)" if engine in ("custom-api", "vultr-inference") else "Heuristic Fallback (Local Static Rules - No LLM Key)"
 
     md = f"""# Preflight Code Quality & Shipping Report
 

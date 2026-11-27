@@ -4,7 +4,7 @@
 [![Docker Ready](https://img.shields.io/badge/Docker-Review%20Stack-2496ED.svg?logo=docker&logoColor=white)](docker-compose.yml)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
-[![Vultr Inference](https://img.shields.io/badge/Vultr-Serverless%20Inference-007BFC.svg?logo=vultr&logoColor=white)](https://www.vultr.com/)
+[![Custom API](https://img.shields.io/badge/AI%20Engine-Custom%20API-007BFC.svg)](#)
 [![Eval Benchmarks](https://img.shields.io/badge/Eval%20Benchmarks-100%25%20Passed-brightgreen.svg)](eval/run.mjs)
 
 **Preflight** is an autonomous code quality gate and security auditor engineered specifically for apps created with AI coding assistants (**Cursor**, **Claude**, **Lovable**, **Bolt.new**, **v0**, **Windsurf**).
@@ -29,7 +29,7 @@ flowchart TD
     end
 
     subgraph "AI Inference Engine"
-        API --> VultrInference["🧠 Vultr Serverless Inference (api.vultrinference.com)\nDefault: deepseek-v4.1-flash-1017"]
+        API --> CustomInference["🧠 Custom API Inference Engine\nDefault: gpt-4o-mini"]
     end
 
 ```
@@ -58,7 +58,7 @@ flowchart LR
     end
 
     subgraph "Deep Analysis Cloud"
-        RulesEngine -.->|Optional Deep AST & Patches| Vultr["Vultr Serverless Inference\n(deepseek-v4.1-flash-1017)"]
+        RulesEngine -.->|Optional Deep AST & Patches| CustomAPI["Custom API Inference\n(gpt-4o-mini)"]
     end
 ```
 
@@ -89,7 +89,7 @@ The auditor scans repositories against an authoritative catalog of 13 canonical 
 ### 2. 🔎 Read-Only Preflight Code Review
 Preflight's Code Review reads the imported repository and reports P0–P3 findings with actionable remediation guidance. It does not install dependencies, build the project, execute commands, launch browser automation, or create Docker containers.
 
-- **AI-assisted review:** Uses Vultr Serverless Inference when configured.
+- **AI-assisted review:** Uses configured Custom API inference when enabled.
 - **Deterministic fallback:** Uses bounded static analysis when inference is unavailable.
 - **No code execution:** Review operates only on the files already imported for the authenticated user.
 
@@ -101,12 +101,12 @@ Once you audit and apply automated AI fixes to your project, you can download th
 
 ---
 
-### 5. 🧠 Native Vultr Serverless Inference
-Preflight is built natively around **Vultr Serverless Inference**:
-- **Default Endpoint:** `https://api.vultrinference.com/v1`
-- **Default Flagship Model:** `deepseek-v4.1-flash-1017`
-- **Dynamic Catalog Discovery:** Queries `/v1/models` on startup to discover 35+ available models (`glm-5.3`, `mimo-v2.6-pro`, `qwen3.8-27b`, etc.).
-- **Connection Probing:** Active connection validation checks model readiness and token latency before audits run.
+### 5. 🧠 Flexible Custom API Inference
+Preflight is engineered natively for any OpenAI-compatible **Custom API**:
+- **Configurable Endpoint:** `CUSTOM_API_BASE_URL` or `LLM_BASE_URL` (default: `https://api.openai.com/v1` or your custom gateway).
+- **Default Flagship Model:** `gpt-4o-mini` (or your custom model).
+- **Dynamic Catalog Discovery:** Queries `/v1/models` on startup to automatically discover and list available models from your custom API.
+- **Connection Probing:** Active connection validation verifies endpoint reachability, auth, and token latency before audits run.
 
 ---
 
@@ -133,12 +133,12 @@ cd Vultr_Hackathon
 cp .env.example .env
 ```
 
-### 2. Configure Your Vultr Inference Key (Optional but Recommended)
-Open `.env` and add your Vultr API Key:
+### 2. Configure Your Custom API Key (Optional but Recommended)
+Open `.env` and add your Custom API configuration:
 ```env
-LLM_BASE_URL=https://api.vultrinference.com/v1
-LLM_MODEL=deepseek-v4.1-flash-1017
-LLM_API_KEY=your_vultr_api_key_here
+CUSTOM_API_KEY=your_custom_api_key_here
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_MODEL=gpt-4o-mini
 ```
 
 ### 3. Launch the Stack
@@ -170,7 +170,7 @@ Use this pre-created demo account to evaluate the complete Preflight workflow du
 | **Password** | `@pasword654321` |
 | **API key** | `6YFRKHIOA43LA667Q56ZTOT7UNXNNKV2JS6Q` |
 
-> **Demo environment only:** These credentials are provided exclusively for competition evaluation. Do not reuse them in a production deployment. For your own deployment, create a separate account and configure your own Vultr inference key in `.env`.
+> **Demo environment only:** These credentials are provided exclusively for competition evaluation. Do not reuse them in a production deployment. For your own deployment, create a separate account and configure your own Custom API key in `.env`.
 
 ---
 
@@ -259,9 +259,10 @@ Registry: defects/registry.json
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `LLM_BASE_URL` | `https://api.vultrinference.com/v1` | Vultr Serverless Inference or OpenAI-compatible endpoint. |
+| `LLM_BASE_URL` | `https://api.openai.com/v1` | Custom API or OpenAI-compatible endpoint. |
 | `LLM_MODEL` | `deepseek-v4.1-flash-1017` | Primary AI model ID for audits and repair prompt generation. |
-| `LLM_API_KEY` | *(empty)* | API key for Vultr Serverless Inference. |
+| `CUSTOM_API_KEY` | *(empty)* | Primary API key for Custom API endpoint. |
+| `LLM_API_KEY` | *(empty)* | Fallback API key for Custom API endpoint. |
 | `ALLOWED_REPO_DIR` | `/app/repos` | Isolated storage root for imported user repositories. |
 | `PREFLIGHT_DB_PATH` | `/app/data/preflight.db` | SQLite database path with automatic fallback to `/tmp`. |
 | `WEB_PORT` | `8001` | Exposed web dashboard HTTP port. |

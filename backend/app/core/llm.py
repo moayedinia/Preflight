@@ -45,8 +45,8 @@ def is_known_proxy_port(url_str: str) -> Tuple[bool, Optional[int]]:
             pass
     return False, None
 
-DEFAULT_LLM_BASE_URL = "https://api.vultrinference.com/v1"
-DEFAULT_LLM_MODEL = "deepseek-v4.1-flash-1017"
+DEFAULT_LLM_BASE_URL = os.getenv("CUSTOM_API_BASE_URL") or os.getenv("LLM_BASE_URL") or "https://api.openai.com/v1"
+DEFAULT_LLM_MODEL = os.getenv("CUSTOM_API_MODEL") or os.getenv("LLM_MODEL") or "gpt-4o-mini"
 
 _MEMORY_LLM_CONFIG = {}
 
@@ -67,7 +67,7 @@ def get_llm_config() -> dict:
                 if not cfg.get("model"):
                     cfg["model"] = (os.getenv("LLM_MODEL") or "").strip() or DEFAULT_LLM_MODEL
                 if not cfg.get("api_key"):
-                    cfg["api_key"] = (os.getenv("VULTR_INFERENCE_API_KEY") or os.getenv("VULTR_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or "").strip()
+                    cfg["api_key"] = (os.getenv("CUSTOM_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("VULTR_INFERENCE_API_KEY") or os.getenv("VULTR_API_KEY") or "").strip()
                 # Auto-sanitize if 20128 was mistakenly placed in http_proxy instead of base_url
                 if "20128" in (cfg.get("http_proxy") or ""):
                     if "20128" not in (cfg.get("base_url") or ""):
@@ -94,7 +94,7 @@ def get_llm_config() -> dict:
     return {
         "base_url": clean_env_base,
         "model": (os.getenv("LLM_MODEL") or "").strip() or DEFAULT_LLM_MODEL,
-        "api_key": (os.getenv("VULTR_INFERENCE_API_KEY") or os.getenv("VULTR_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or "").strip(),
+        "api_key": (os.getenv("CUSTOM_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("VULTR_INFERENCE_API_KEY") or os.getenv("VULTR_API_KEY") or "").strip(),
         "http_proxy": env_proxy
     }
 
@@ -113,8 +113,8 @@ def set_llm_config(base_url: str, model: str, api_key: str, http_proxy: Optional
     if is_base_proxy and not clean_base.endswith("/v1"):
         raise ValueError(
             f"Base URL '{clean_base}' matches a local proxy port ({base_p_num}). "
-            "Every inference call in Challenge 1 must target an authentic endpoint (such as "
-            "https://api.vultrinference.com/v1). Please configure your proxy in the HTTP_PROXY "
+            "Every inference call must target an authentic endpoint (such as "
+            "https://api.openai.com/v1 or your Custom API endpoint). Please configure your proxy in the HTTP_PROXY "
             "field instead of replacing the inference Base URL."
         )
 
@@ -231,7 +231,7 @@ def execute_llm_http(method: str, url: str, **kwargs):
                 "Notice: When running inside Docker, 'localhost' refers to the container itself. "
                 "If your proxy or local AI endpoint is on your host machine (port 20128), "
                 "make sure 'Allow LAN / Allow connection from LAN' is enabled in your proxy software (e.g. v2ray, Clash) "
-                "or configure https://api.vultrinference.com/v1 with your Vultr API key."
+                "or configure a valid Custom API endpoint with your API key."
             )
             raise requests.exceptions.ConnectionError(explanation) from first_err
         raise first_err
@@ -278,7 +278,7 @@ def verify_llm_connection(timeout: float = 60.0, model: Optional[str] = None, us
     if (parsed_base.port in KNOWN_PROXY_PORTS or any(f":{p}" in base_url for p in KNOWN_PROXY_PORTS)) and not base_url.endswith("/v1"):
         return False, (
             f"Port {parsed_base.port or 'proxy'} is an HTTP/SOCKS proxy port (e.g. v2rayN/Clash), NOT an OpenAI API endpoint. "
-            "Please set API Base URL to 'https://api.vultrinference.com/v1' with your Vultr API key "
+            "Please set API Base URL to your Custom API endpoint (e.g. 'https://api.openai.com/v1') with your API key "
             "and configure the HTTP Proxy field."
         )
 
@@ -364,7 +364,7 @@ def verify_llm_connection(timeout: float = 60.0, model: Optional[str] = None, us
 
 def _extract_reasoning_fallback(reasoning_str: Optional[str]) -> Optional[str]:
     """
-    When content is empty from a reasoning model (e.g. DeepSeek-R1 / V4.1 on Vultr Inference),
+    When content is empty from a reasoning model (e.g. DeepSeek-R1 / V4.1),
     attempts to extract the actual answer, report, or code block from the reasoning field.
     1. Extracts code blocks (```...```) if present.
     2. Extracts JSON objects ({...}) if present.
@@ -479,7 +479,7 @@ def _extract_content_from_response(response: requests.Response) -> str:
                         clean_c = re.sub(r'<think>[\s\S]*?</think>', '', content, flags=re.IGNORECASE).strip()
                         if clean_c:
                             return clean_c
-                    # Fallback to reasoning / reasoning_content if content is empty (DeepSeek on Vultr)
+                    # Fallback to reasoning / reasoning_content if content is empty (reasoning models)
                     reasoning_val = msg.get("reasoning") or msg.get("reasoning_content") or msg.get("thought")
                     fallback_c = _extract_reasoning_fallback(reasoning_val)
                     if fallback_c:
@@ -528,7 +528,7 @@ def _extract_content_from_response(response: requests.Response) -> str:
 
 def call_llm(prompt: str, system_prompt: str = "", timeout: int = 120, max_tokens: Optional[int] = None) -> str:
     """
-    Calls any OpenAI-compatible endpoint (Vultr Serverless Inference, OpenAI, OpenRouter, Groq, Ollama)
+    Calls any OpenAI-compatible endpoint (Custom API, OpenAI, OpenRouter, Groq, Ollama)
     using the official OpenAI client SDK format:
         client = OpenAI(base_url=..., api_key=...)
         reply = client.chat.completions.create(...)
@@ -553,7 +553,7 @@ def call_llm(prompt: str, system_prompt: str = "", timeout: int = 120, max_token
     clean_key = re.sub(r'^(?:Bearer\s+|["\'])', '', api_key, flags=re.IGNORECASE)
     clean_key = re.sub(r'["\']$', '', clean_key).strip()
 
-    base_url = config.get("base_url", "") or os.getenv("VULTR_INFERENCE_BASE_URL") or DEFAULT_LLM_BASE_URL
+    base_url = config.get("base_url", "") or os.getenv("CUSTOM_API_BASE_URL") or os.getenv("LLM_BASE_URL") or DEFAULT_LLM_BASE_URL
     norm_base = normalize_llm_base_url(base_url)
     model = config.get("model", "") or DEFAULT_LLM_MODEL
 
@@ -603,7 +603,7 @@ def call_llm(prompt: str, system_prompt: str = "", timeout: int = 120, max_token
             "messages": messages,
         }
         # Reviews and repair instructions require a visible final answer, not
-        # a chain-of-thought.  Vultr exposes reasoning separately; disabling it
+        # a chain-of-thought. Some endpoints expose reasoning separately; disabling it
         # prevents a modest completion budget from being consumed before the
         # report/code reaches message.content.
         create_kwargs["temperature"] = 0.0
@@ -612,7 +612,7 @@ def call_llm(prompt: str, system_prompt: str = "", timeout: int = 120, max_token
                 "reasoning": {"enabled": False},
             }
         if max_tokens:
-            # Vultr treats max_tokens as deprecated.  The completion budget
+            # Some endpoints treat max_tokens as deprecated.  The completion budget
             # includes reasoning tokens, so use the current field explicitly.
             create_kwargs["max_completion_tokens"] = max_tokens
 
@@ -626,7 +626,7 @@ def call_llm(prompt: str, system_prompt: str = "", timeout: int = 120, max_token
             if clean_content:
                 return clean_content
 
-            # Fallback for reasoning models (e.g. DeepSeek-R1 / V4.1 on Vultr Serverless Inference)
+            # Fallback for reasoning models (e.g. DeepSeek-R1 / V4.1 on Custom API)
             # when content is returned empty and response is emitted in reasoning
             extra = getattr(msg, "model_extra", {}) or {}
             reasoning_val = (
@@ -682,35 +682,38 @@ def call_llm(prompt: str, system_prompt: str = "", timeout: int = 120, max_token
         raise
 
 
-# ==================== VULTR SERVERLESS INFERENCE INTEGRATION ====================
-VULTR_INFERENCE_BASE_URL = "https://api.vultrinference.com/v1"
+# ==================== CUSTOM API INFERENCE INTEGRATION ====================
+CUSTOM_API_BASE_URL = os.getenv("CUSTOM_API_BASE_URL") or os.getenv("LLM_BASE_URL") or "https://api.openai.com/v1"
 
-VULTR_DEFAULT_MODELS: List[Dict[str, Any]] = [
-    {"id": "deepseek-v4.1-flash-1017", "name": "DeepSeek V4.1 Flash 1017", "type": "chat", "description": "High-speed reasoning and code analysis"},
-    {"id": "glm-5.3", "name": "GLM 5.3", "type": "chat", "description": "Advanced multi-lingual general reasoning"},
-    {"id": "glm-5.3-flash", "name": "GLM 5.3 Flash", "type": "chat", "description": "Low-latency lightweight inference"},
-    {"id": "mimo-v2.6-pro", "name": "Mimo V2.6 Pro", "type": "chat", "description": "Enterprise-grade complex problem solving"},
-    {"id": "mimo-v2.6-flash", "name": "Mimo V2.6 Flash", "type": "chat", "description": "Fast interactive generation"},
-    {"id": "qwen3.8-27b", "name": "Qwen 3.8 27B", "type": "chat", "description": "Dense coding and instruction following"},
-    {"id": "qwen3.8-flash-next", "name": "Qwen 3.8 Flash Next", "type": "chat", "description": "Next-gen real-time reasoning"},
-    {"id": "minimax-m3.1-flash", "name": "MiniMax M3.1 Flash", "type": "chat", "description": "Ultra fast long-context completion"},
-    {"id": "qwen3-embedding-4b", "name": "Qwen3 Embedding 4B", "type": "embedding", "description": "Dense vector retrieval and indexing"},
-    {"id": "bge-reranker-v2-m3", "name": "BGE M3 Reranker", "type": "reranker", "description": "Cross-encoder semantic ranking"}
+CUSTOM_DEFAULT_MODELS: List[Dict[str, Any]] = [
+    {"id": "gpt-4o-mini", "name": "GPT-4o Mini", "type": "chat", "description": "High-speed reasoning and code analysis"},
+    {"id": "gpt-4o", "name": "GPT-4o", "type": "chat", "description": "Advanced multi-modal general reasoning"},
+    {"id": "claude-3-5-sonnet", "name": "Claude 3.5 Sonnet", "type": "chat", "description": "High precision coding and reasoning"},
+    {"id": "deepseek-chat", "name": "DeepSeek Chat", "type": "chat", "description": "Dense coding and instruction following"},
+    {"id": "deepseek-reasoner", "name": "DeepSeek Reasoner", "type": "chat", "description": "Next-gen deep reasoning"},
+    {"id": "qwen-2.5-coder-32b", "name": "Qwen 2.5 Coder 32B", "type": "chat", "description": "Specialized open-weight code generation"},
+    {"id": "text-embedding-3-small", "name": "Text Embedding 3 Small", "type": "embedding", "description": "Dense vector retrieval and indexing"}
 ]
 
+# Backward-compatibility alias
+VULTR_DEFAULT_MODELS = CUSTOM_DEFAULT_MODELS
 
-def fetch_vultr_inference_models(api_key: Optional[str] = None) -> List[Dict[str, Any]]:
+
+def fetch_custom_api_models(api_key: Optional[str] = None) -> List[Dict[str, Any]]:
     """
-    Fetches the live catalog of models available on Vultr Serverless Inference (https://api.vultrinference.com/v1/models).
-    Falls back gracefully to the curated Vultr Serverless models catalog if offline or unreachable.
+    Fetches the live catalog of models available on the configured Custom API endpoint ({base_url}/models).
+    Falls back gracefully to the curated default models catalog if offline or unreachable.
     """
     if os.getenv("TESTING") == "1":
-        return list(VULTR_DEFAULT_MODELS)
+        return list(CUSTOM_DEFAULT_MODELS)
 
-    target_url = f"{VULTR_INFERENCE_BASE_URL}/models"
+    cfg = get_llm_config()
+    base_url = normalize_llm_base_url(cfg.get("base_url") or CUSTOM_API_BASE_URL)
+    target_url = f"{base_url}/models"
+    key_to_use = api_key or cfg.get("api_key")
     headers = {"Accept": "application/json"}
-    if api_key:
-        clean_key = re.sub(r'^(?:Bearer\s+|["\'])', '', api_key.strip(), flags=re.IGNORECASE)
+    if key_to_use:
+        clean_key = re.sub(r'^(?:Bearer\s+|["\'])', '', key_to_use.strip(), flags=re.IGNORECASE)
         headers["Authorization"] = f"Bearer {clean_key}"
 
     try:
@@ -735,7 +738,10 @@ def fetch_vultr_inference_models(api_key: Optional[str] = None) -> List[Dict[str
             if results:
                 return results
     except Exception as exc:
-        logger.debug("Failed to fetch live Vultr Serverless Inference models: %s", exc)
+        logger.debug("Failed to fetch live Custom API models: %s", exc)
 
-    return list(VULTR_DEFAULT_MODELS)
+    return list(CUSTOM_DEFAULT_MODELS)
 
+
+# Backward-compatibility alias
+fetch_vultr_inference_models = fetch_custom_api_models
