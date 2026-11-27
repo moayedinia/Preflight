@@ -1,0 +1,212 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {
+  answerIssueVerification,
+  answerShipReadiness,
+  answerUncheckedScope,
+  buildPrKey,
+  evaluateMergeCheck,
+  InMemoryVerifiedLoopStore,
+  processPipeReport,
+  verifyWebhookSignature,
+  type JiraClientAdapter,
+  type LoopState,
+  type PipeFinding,
+} from '../engine/verified-loop.ts';
+
+class MockJiraAdapter implements JiraClientAdapter {
+  private counter = 30;
+  public transitions: Array<{ issueKey: string; state: LoopState; done: boolean }> = [];
+  public comments: Array<{ issueKey: string; comment: string }> = [];
+
+  async createBlockerIssue(input: { projectKey: string; finding: PipeFinding }) {
+    this.counter += 1;
+    return { issueKey: `${input.projectKey}-${this.counter}` };
+  }
+
+  async transitionIssue(issueKey: string, targetState: LoopState, doneIfVerified: boolean) {
+    this.transitions.push({ issueKey, state: targetState, done: doneIfVerified });
+  }
+
+  async addEvidenceComment(issueKey: string, comment: string) {
+    this.comments.push({ issueKey, comment });
+  }
+}
+
+describe('Preflight Verified Fix Loop (Integration Strategy)', () => {
+  it('verifies HMAC-SHA256 webhook signatures securely', () => {
+    const body = JSON.stringify({ commit_hash: 'abc123' });
+    const secret = 'judge-demo-secret';
+    const validSig = 'sha256=' + crypto.createHmac('sha256', secret).update(body).digest('hex');
+
+    assert.equal(verifyWebhookSignature(body, validSig, secret), true);
+    assert.equal(verifyWebhookSignature(body, 'sha256=deadbeef', secret), false);
+    assert.equal(verifyWebhookSignature(body, undefined, secret), false);
+  });
+
+  it('executes the full 3-minute demo scenario: Detected -> Good Fix (Verified) -> Bad Fix (Failed) -> Correct Fix (Verified)', async () => {
+    const store = new InMemoryVerifiedLoopStore();
+    const jira = new MockJiraAdapter();
+    const prKey = buildPrKey('shop-ws', 'shop-api', '1');
+
+    // Step 0: Unassessed PR fails closed
+    const initialGate = await evaluateMergeCheck(prKey, 'commit-1', store);
+    assert.equal(initialGate.pass, false);
+    assert.equal(initialGate.status, 'NOT_ASSESSED');
+
+    const stripeFinding: PipeFinding = {
+      defect_id: 'RED-01',
+      rule: 'Leaked API keys',
+      file: 'config.py',
+      line: 3,
+      snippet: 'STRIPE_KEY = "sk_live_1234567890abcdef"',
+      fingerprint: 'fp_stripe_001',
+      explanation: 'Hardcoded Stripe key',
+      repair_prompt: 'Move STRIPE_KEY to environment variables.',
+    };
+
+    const adminFinding: PipeFinding = {
+      defect_id: 'RED-02',
+      rule: 'Unprotected admin route',
+      file: 'routes.py',
+      line: 12,
+      snippet: '@app.post("/admin/refund")',
+      fingerprint: 'fp_admin_002',
+      explanation: 'Admin refund route has no auth check',
+      repair_prompt: 'Add Depends(require_admin).',
+    };
+
+    // Step 1: Initial push detects 2 blockers -> SHOP-31 & SHOP-32 created in Detected, Merge BLOCKED
+    const run1 = await processPipeReport(
+      {
+        workspace: 'shop-ws',
+        repo_slug: 'shop-api',
+        commit_hash: 'commit-1',
+        pr_id: '1',
+        project_key: 'SHOP',
+        fix_version: '2.4',
+        tests_passed: true,
+        findings: [stripeFinding, adminFinding],
+      },
+      store,
+      jira
+    );
+    assert.deepEqual(run1.createdIssues, ['SHOP-31', 'SHOP-32']);
+    const gate1 = await evaluateMergeCheck(prKey, 'commit-1', store);
+    assert.equal(gate1.pass, false);
+    assert.equal(gate1.status, 'BLOCKED');
+
+    // Idempotency: re-sending commit-1 is ignored
+    const dupRun = await processPipeReport(
+      {
+        workspace: 'shop-ws',
+        repo_slug: 'shop-api',
+        commit_hash: 'commit-1',
+        pr_id: '1',
+        project_key: 'SHOP',
+        fix_version: '2.4',
+        tests_passed: true,
+        findings: [stripeFinding, adminFinding],
+      },
+      store,
+      jira
+    );
+    assert.equal(dupRun.duplicate, true);
+
+    // Step 2: Good fix for config.py -> SHOP-31 turns Verified; SHOP-32 still present -> Failed
+    const run2 = await processPipeReport(
+      {
+        workspace: 'shop-ws',
+        repo_slug: 'shop-api',
+        commit_hash: 'commit-2',
+        pr_id: '1',
+        project_key: 'SHOP',
+        fix_version: '2.4',
+        tests_passed: true,
+        findings: [adminFinding],
+      },
+      store,
+      jira
+    );
+    assert.deepEqual(run2.verifiedIssues, ['SHOP-31']);
+    assert.deepEqual(run2.failedIssues, ['SHOP-32']);
+    assert.equal((await store.getIssueRecord('SHOP-31'))?.state, 'Verified');
+
+    // Step 3 (Wow moment): Bad fix on routes.py removes RED-02 but adds SQL injection RED-03 in routes.py!
+    const sqliFinding: PipeFinding = {
+      defect_id: 'RED-03',
+      rule: 'Database injection',
+      file: 'routes.py',
+      line: 18,
+      snippet: 'cursor.execute(f"SELECT * FROM refunds WHERE id={order_id}")',
+      fingerprint: 'fp_sqli_003',
+      explanation: 'SQL injection in routes.py',
+      repair_prompt: 'Use parameterized query.',
+    };
+
+    const run3 = await processPipeReport(
+      {
+        workspace: 'shop-ws',
+        repo_slug: 'shop-api',
+        commit_hash: 'commit-3',
+        pr_id: '1',
+        project_key: 'SHOP',
+        fix_version: '2.4',
+        tests_passed: true,
+        findings: [sqliFinding],
+      },
+      store,
+      jira
+    );
+    // SHOP-32 must turn Failed ("new blocker in the same file") and SHOP-33 is created
+    assert.ok(run3.failedIssues.includes('SHOP-32'));
+    assert.deepEqual(run3.createdIssues, ['SHOP-33']);
+    const shop32 = await store.getIssueRecord('SHOP-32');
+    assert.equal(shop32?.state, 'Failed');
+    assert.match(shop32?.stateReason || '', /new blocker in the same file/i);
+
+    // Merge remains BLOCKED!
+    const gate3 = await evaluateMergeCheck(prKey, 'commit-3', store);
+    assert.equal(gate3.pass, false);
+    assert.equal(gate3.status, 'BLOCKED');
+
+    // Rovo check before fix: Can we ship 2.4? -> No!
+    const rovoBefore = await answerShipReadiness('2.4', store);
+    assert.equal(rovoBefore.canShip, false);
+
+    // Step 4: Correct fix removes all blockers and tests pass -> Everything Verified, Merge PASSES
+    const run4 = await processPipeReport(
+      {
+        workspace: 'shop-ws',
+        repo_slug: 'shop-api',
+        commit_hash: 'commit-4',
+        pr_id: '1',
+        project_key: 'SHOP',
+        fix_version: '2.4',
+        tests_passed: true,
+        findings: [],
+      },
+      store,
+      jira
+    );
+    assert.ok(run4.verifiedIssues.includes('SHOP-32'));
+    assert.ok(run4.verifiedIssues.includes('SHOP-33'));
+
+    const gate4 = await evaluateMergeCheck(prKey, 'commit-4', store);
+    assert.equal(gate4.pass, true);
+    assert.equal(gate4.status, 'PASSED');
+
+    // Rovo queries after fix
+    const rovoAfter = await answerShipReadiness('2.4', store);
+    assert.equal(rovoAfter.canShip, true);
+    assert.match(rovoAfter.summary, /Yes\./);
+
+    const issueAnswer = await answerIssueVerification('SHOP-32', store);
+    assert.equal(issueAnswer.verified, true);
+    assert.equal(issueAnswer.state, 'Verified');
+
+    const scope = answerUncheckedScope();
+    assert.ok(scope.notChecked.some((s) => s.includes('Runtime behaviour')));
+  });
+});

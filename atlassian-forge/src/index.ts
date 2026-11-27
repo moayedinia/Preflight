@@ -1,6 +1,6 @@
 /**
  * Preflight for Atlassian (Forge App Entrypoint)
- * Merges Route A (Release Check Jira Panel + Rovo Agent) and Route B (Rovo MCP for Claude Code / Cursor).
+ * Verified Fix Loop + Release Check + Rovo Agent & Remote MCP.
  */
 
 import Resolver from '@forge/resolver';
@@ -8,17 +8,66 @@ import {
   assessReleaseActionHandler,
   scanPrActionHandler,
   explainRuleActionHandler,
-  getRepairPromptActionHandler
+  getRepairPromptActionHandler,
+  verifyIssueActionHandler,
+  explainUncheckedScopeActionHandler,
 } from './actions/rovo-actions.js';
+import {
+  buildPrKey,
+  evaluateMergeCheck,
+  processPipeReport,
+  verifyWebhookSignature,
+  type PipeReportPayload,
+} from './engine/verified-loop.js';
+import { sharedForgeJira, sharedForgeStore } from './storage/forge-store.js';
 
-// 1. Forge UI Resolver for the Jira Release Panel
+// 1. Forge UI Resolver for Jira Release Panel, Jira Issue Panel & Setup Page
 const resolver = new Resolver();
 
 resolver.define('getReleaseAssessment', async (req) => {
   const context = req.context as any;
-  const versionId = context?.extension?.version?.id || "Release 2.4";
-  const versionName = context?.extension?.version?.name || "Release 2.4";
+  const versionId = context?.extension?.version?.id || context?.extension?.version?.name || '2.4';
   return await assessReleaseActionHandler({ versionId });
+});
+
+resolver.define('getIssueLoopStatus', async (req) => {
+  const context = req.context as any;
+  const issueKey = (req.payload as any)?.issueKey || context?.extension?.issue?.key || '';
+  if (!issueKey) {
+    return { found: false, issueKey: '', state: 'Unknown', summary: 'No Jira issue key in context.' };
+  }
+  return await verifyIssueActionHandler({ issueKey });
+});
+
+resolver.define('getSetupInfo', async () => {
+  const pipelinesSnippet = `image: python:3.11-slim
+
+pipelines:
+  pull-requests:
+    '**':
+      - step:
+          name: Preflight Verified Fix Loop
+          script:
+            - pipe: docker://preflightdev/bitbucket-pipe:1.0.0
+              variables:
+                PREFLIGHT_WEBTRIGGER_URL: $PREFLIGHT_WEBTRIGGER_URL
+                PREFLIGHT_WEBHOOK_SECRET: $PREFLIGHT_WEBHOOK_SECRET
+                JIRA_PROJECT_KEY: "SHOP"
+                FIX_VERSION: "2.4"`;
+
+  return {
+    pipelinesSnippet,
+    requiredVariables: [
+      { name: 'PREFLIGHT_WEBTRIGGER_URL', description: 'Forge Web Trigger URL generated for this installation' },
+      { name: 'PREFLIGHT_WEBHOOK_SECRET', description: 'Shared HMAC-SHA256 secret (set as secured variable in Bitbucket Pipelines)' },
+    ],
+    humanApprovalBoundaries: [
+      'Overriding the required Bitbucket merge check',
+      'Creating Jira tickets for non-Red (Orange/Yellow) findings',
+      'Reopening a Verified Jira ticket',
+      'Publishing any Confluence resolution record',
+    ],
+  };
 });
 
 resolver.define('scanPullRequest', async (req) => {
@@ -38,7 +87,64 @@ resolver.define('getRepairPrompt', async (req) => {
 
 export const releasePanelResolver = resolver.getDefinitions();
 
-// 2. Export direct handlers for Rovo Agent & Atlassian Remote MCP modules
+// 2. Forge Web Trigger: receives signed scan reports from the Bitbucket Pipe
+export async function webTriggerHandler(request: {
+  body?: string;
+  headers?: Record<string, string | string[]>;
+}) {
+  const rawBody = typeof request?.body === 'string' ? request.body : JSON.stringify(request?.body ?? {});
+  const headers = request?.headers || {};
+  const sigRaw = headers['x-preflight-signature'] ?? headers['X-Preflight-Signature'];
+  const signatureHeader = Array.isArray(sigRaw) ? sigRaw[0] : sigRaw;
+  const secret = process.env.PREFLIGHT_WEBHOOK_SECRET || '';
+
+  if (secret && !verifyWebhookSignature(rawBody, signatureHeader, secret)) {
+    return {
+      statusCode: 401,
+      headers: { 'Content-Type': ['application/json'] },
+      body: JSON.stringify({ error: 'Invalid X-Preflight-Signature' }),
+    };
+  }
+
+  let payload: PipeReportPayload;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return {
+      statusCode: 400,
+      headers: { 'Content-Type': ['application/json'] },
+      body: JSON.stringify({ error: 'Invalid JSON payload' }),
+    };
+  }
+
+  const result = await processPipeReport(payload, sharedForgeStore, sharedForgeJira);
+  return {
+    statusCode: 200,
+    headers: { 'Content-Type': ['application/json'] },
+    body: JSON.stringify({ status: 'ok', ...result }),
+  };
+}
+
+// 3. Bitbucket Custom Merge Check (on-code-pushed, fail-closed)
+export async function mergeCheckHandler(event: any) {
+  const workspace = event?.workspace?.slug || event?.workspace?.uuid || '';
+  const repoSlug = event?.repository?.slug || event?.repository?.name || '';
+  const prId = String(event?.pullrequest?.id || '');
+  const latestCommit =
+    event?.pullrequest?.source?.commit?.hash ||
+    event?.commit?.hash ||
+    '';
+
+  const prKey = buildPrKey(workspace, repoSlug, prId);
+  const verdict = await evaluateMergeCheck(prKey, latestCommit, sharedForgeStore);
+
+  return {
+    success: verdict.pass,
+    message: verdict.message,
+  };
+}
+
+// 4. Rovo Agent & MCP Action Handlers
 export async function assessReleaseAction(payload: any) {
   return await assessReleaseActionHandler(payload || {});
 }
@@ -53,4 +159,12 @@ export async function explainRuleAction(payload: any) {
 
 export async function getRepairPromptAction(payload: any) {
   return await getRepairPromptActionHandler(payload || {});
+}
+
+export async function verifyIssueAction(payload: any) {
+  return await verifyIssueActionHandler(payload || {});
+}
+
+export async function explainUncheckedScopeAction() {
+  return await explainUncheckedScopeActionHandler();
 }
