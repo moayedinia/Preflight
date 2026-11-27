@@ -267,7 +267,7 @@ from app.core.task_manager import (
 def healthcheck():
     """
     Production Healthcheck for Preflight:
-    Verifies SQLite database integrity and Vultr Inference readiness.
+    Verifies SQLite database integrity and Custom API inference readiness.
     """
     from app.core import database
     db_status = "healthy"
@@ -282,7 +282,7 @@ def healthcheck():
         "service": "Preflight Launch Readiness API",
         "version": "4.0.0",
         "database": db_status,
-        "engine": "vultr-inference"
+        "engine": "custom-api"
     }
 
 @app.get("/api/v1/vllm/status")
@@ -1200,8 +1200,8 @@ def clear_llm_status_cache():
 @app.post("/api/v1/config/llm", dependencies=[Depends(verify_api_key)])
 def update_llm_settings(payload: LLMConfigRequest):
     current = get_llm_config()
-    base_url = (payload.base_url or "").strip() or current.get("base_url") or "https://api.vultrinference.com/v1"
-    model = (payload.model or "").strip() or current.get("model") or "deepseek-v4.1-flash-1017"
+    base_url = (payload.base_url or "").strip() or current.get("base_url") or os.getenv("CUSTOM_API_BASE_URL") or os.getenv("LLM_BASE_URL") or "https://api.openai.com/v1"
+    model = (payload.model or "").strip() or current.get("model") or os.getenv("CUSTOM_API_MODEL") or os.getenv("LLM_MODEL") or "gpt-4o-mini"
     api_key = payload.api_key if payload.api_key is not None else current.get("api_key", "")
     proxy_val = payload.http_proxy if payload.http_proxy is not None else current.get("http_proxy", "")
     try:
@@ -1229,25 +1229,27 @@ def test_llm_connection_get():
         "message": reason
     }
 
-# ==================== VULTR SERVERLESS INFERENCE & MARKETPLACE ====================
-@app.get("/api/v1/config/vultr-models", dependencies=[Depends(verify_api_key)])
-def get_vultr_models_endpoint(api_key: Optional[str] = None):
-    """Retrieves live model catalog from Vultr Serverless Inference (https://api.vultrinference.com/v1/models)."""
-    from app.core.llm import fetch_vultr_inference_models, get_llm_config
+# ==================== CUSTOM API INFERENCE & MODELS ====================
+@app.get("/api/v1/config/custom-models", dependencies=[Depends(verify_api_key)])
+@app.get("/api/v1/config/models", dependencies=[Depends(verify_api_key)])
+@app.get("/api/v1/config/vultr-models", dependencies=[Depends(verify_api_key)])  # Backward-compatibility alias
+def get_custom_models_endpoint(api_key: Optional[str] = None):
+    """Retrieves live model catalog from the configured Custom API endpoint."""
+    from app.core.llm import fetch_custom_api_models, get_llm_config
     key_to_use = api_key
+    cfg = get_llm_config()
     if not key_to_use:
-        cfg = get_llm_config()
         key_to_use = cfg.get("api_key")
-    models = fetch_vultr_inference_models(api_key=key_to_use)
+    models = fetch_custom_api_models(api_key=key_to_use)
     return {
         "status": "success",
-        "provider": "Vultr Serverless Inference",
-        "base_url": "https://api.vultrinference.com/v1",
+        "provider": "Custom API",
+        "base_url": cfg.get("base_url") or "https://api.openai.com/v1",
         "count": len(models),
         "models": models
     }
 
-# ==================== VULTR SUPABASE MARKETPLACE APP INTEGRATION ====================
+# ==================== SUPABASE CLOUD SYNC APP INTEGRATION ====================
 class SupabaseConfigRequest(BaseModel):
     url: Optional[str] = Field(None, max_length=500)
     key: Optional[str] = Field(None, max_length=500)
@@ -1255,28 +1257,28 @@ class SupabaseConfigRequest(BaseModel):
 
 @app.get("/api/v1/config/supabase", dependencies=[Depends(verify_api_key)])
 def get_supabase_settings_endpoint():
-    """Retrieves Vultr Supabase Marketplace configuration status."""
+    """Retrieves Supabase Cloud Sync configuration status."""
     from app.core.supabase_client import get_supabase_config
     return get_supabase_config()
 
 @app.post("/api/v1/config/supabase", dependencies=[Depends(verify_api_key)])
 def update_supabase_settings_endpoint(payload: SupabaseConfigRequest):
-    """Updates Vultr Supabase Marketplace configuration."""
+    """Updates Supabase Cloud Sync configuration."""
     from app.core.supabase_client import set_supabase_config
     cfg = set_supabase_config(payload.url or "", payload.key or "", payload.bucket or "preflight-reports")
     return {"status": "success", "config": cfg}
 
 @app.post("/api/v1/config/supabase/test", dependencies=[Depends(verify_api_key)])
 def test_supabase_connection_endpoint():
-    """Verifies reachability and authentication to Vultr Supabase."""
+    """Verifies reachability and authentication to Supabase."""
     from app.core.supabase_client import test_supabase_connection
     connected, msg, meta = test_supabase_connection()
     return {"status": "success" if connected else "failed", "connected": connected, "message": msg, "meta": meta}
 
 # --- DEDICATED EMBEDDING CONFIGURATION & ON-DEMAND ENGINE ---
 class EmbeddingConfigRequest(BaseModel):
-    vllm_host: Optional[str] = Field(None, description="API Base URL (e.g. https://api.vultrinference.com/v1)")
-    api_url: Optional[str] = Field(None, description="API Base URL (e.g. https://api.vultrinference.com/v1)")
+    vllm_host: Optional[str] = Field(None, description="API Base URL (e.g. https://api.openai.com/v1)")
+    api_url: Optional[str] = Field(None, description="API Base URL (e.g. https://api.openai.com/v1)")
     api_key: Optional[str] = Field(None, description="Provider API key")
     model: Optional[str] = Field("text-embedding-3-small", description="Embedding model name")
     dimension: Optional[int] = Field(1536, description="Vector embedding dimension (default 1536)")

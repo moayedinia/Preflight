@@ -1,8 +1,7 @@
 # ==============================================================================
-# Vultr Coolify Marketplace Production Stack - Preflight
-# Optimized for 1-Click Deployment on Vultr Cloud Compute with Coolify
+# Coolify Production Stack - Preflight
 # Architecture: API and dashboard for read-only Preflight code review
-# Native Vultr Serverless Inference
+# Custom API Inference
 # ==============================================================================
 
 version: "3.8"
@@ -25,9 +24,12 @@ services:
       - ALLOWED_REPO_DIR=/app/repos
       - ALLOW_UNAUTHENTICATED=${ALLOW_UNAUTHENTICATED:-false}
       - ALLOWED_ORIGINS=*
-      # Vultr Serverless Inference Native Integration
-      - LLM_BASE_URL=${LLM_BASE_URL:-https://api.vultrinference.com/v1}
-      - LLM_MODEL=${LLM_MODEL:-deepseek-v4.1-flash-1017}
+      # Custom API Inference Integration
+      - CUSTOM_API_KEY=${CUSTOM_API_KEY:-}
+      - CUSTOM_API_BASE_URL=${CUSTOM_API_BASE_URL:-}
+      - CUSTOM_API_MODEL=${CUSTOM_API_MODEL:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-https://api.openai.com/v1}
+      - LLM_MODEL=${LLM_MODEL:-gpt-4o-mini}
       - LLM_API_KEY=${LLM_API_KEY:-}
       - TRUST_PROXY_HEADERS=true
     healthcheck:

@@ -1,6 +1,6 @@
-"""Vultr Supabase Marketplace App Integration.
+"""Supabase Marketplace App Integration.
 
-Provides client-side connectivity to Vultr-hosted Supabase instances for:
+Provides client-side connectivity to configured Supabase instances for:
 1. Health & auth verification.
 2. Cloud report artifact synchronization (Storage API).
 3. Vector & metadata table integration (PostgREST API).
@@ -48,11 +48,11 @@ def set_supabase_config(url: str, key: str, bucket: str = "preflight-reports") -
 
 def test_supabase_connection(timeout: float = 6.0) -> Tuple[bool, str, Dict[str, Any]]:
     """
-    Verifies that the configured Vultr Supabase instance is live and accessible.
+    Verifies that the configured Supabase instance is live and accessible.
     Tests Kong gateway, Auth health, and Storage/PostgREST availability.
     """
     if os.getenv("TESTING") == "1":
-        return True, "Vultr Supabase connected (Test Mode)", {"version": "vultr-supabase-marketplace-1.0"}
+        return True, "Supabase connected (Test Mode)", {"version": "supabase-sync-1.0"}
 
     url = _SUPABASE_CONFIG.get("url", "").rstrip("/")
     key = _SUPABASE_CONFIG.get("service_role_key") or _SUPABASE_CONFIG.get("anon_key") or ""
@@ -75,7 +75,7 @@ def test_supabase_connection(timeout: float = 6.0) -> Tuple[bool, str, Dict[str,
     try:
         resp = session.get(f"{url}/rest/v1/", headers=headers, timeout=timeout)
         if resp.status_code in (200, 204, 404):
-            return True, f"Successfully verified Vultr Supabase API at '{url}'.", {"status_code": resp.status_code}
+            return True, f"Successfully verified Supabase API at '{url}'.", {"status_code": resp.status_code}
     except Exception as exc:
         pass
 
@@ -83,7 +83,7 @@ def test_supabase_connection(timeout: float = 6.0) -> Tuple[bool, str, Dict[str,
     try:
         auth_resp = session.get(f"{url}/auth/v1/health", headers=headers, timeout=timeout)
         if auth_resp.ok:
-            return True, f"Successfully verified Vultr Supabase Auth at '{url}'.", auth_resp.json() if auth_resp.text else {}
+            return True, f"Successfully verified Supabase Auth at '{url}'.", auth_resp.json() if auth_resp.text else {}
     except Exception as exc:
         pass
 
@@ -91,15 +91,15 @@ def test_supabase_connection(timeout: float = 6.0) -> Tuple[bool, str, Dict[str,
     try:
         storage_resp = session.get(f"{url}/storage/v1/bucket", headers=headers, timeout=timeout)
         if storage_resp.status_code in (200, 401, 403):
-            return True, f"Connected to Vultr Supabase Storage at '{url}'.", {"status_code": storage_resp.status_code}
+            return True, f"Connected to Supabase Storage at '{url}'.", {"status_code": storage_resp.status_code}
     except Exception as exc:
         pass
 
-    return False, f"Could not reach Vultr Supabase at '{url}'. Check network and credentials.", {}
+    return False, f"Could not reach Supabase at '{url}'. Check network and credentials.", {}
 
 def sync_report_to_supabase(repo_name: str, filename: str, content: str) -> Dict[str, Any]:
     """
-    Uploads a markdown report or artifact to the Vultr Supabase Storage bucket.
+    Uploads a markdown report or artifact to the Supabase Storage bucket.
     """
     if os.getenv("TESTING") == "1":
         return {"status": "success", "synced": True, "path": f"reports/{repo_name}/{filename}"}

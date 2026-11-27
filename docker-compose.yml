@@ -3,7 +3,7 @@ version: "3.8"
 # ==============================================================================
 # Preflight - Launch Readiness for Apps Built with AI
 # Architecture: API and dashboard for read-only Preflight code review
-# Engine: Native Vultr Serverless Inference
+# Engine: Custom API Inference
 # ==============================================================================
 
 services:
@@ -53,8 +53,11 @@ services:
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-*}
       - ALLOW_UNAUTHENTICATED=${ALLOW_UNAUTHENTICATED:-false}
       - PREFLIGHT_DB_PATH=/app/data/preflight.db
-      - LLM_BASE_URL=${LLM_BASE_URL:-https://api.vultrinference.com/v1}
-      - LLM_MODEL=${LLM_MODEL:-deepseek-v4.1-flash-1017}
+      - CUSTOM_API_KEY=${CUSTOM_API_KEY:-}
+      - CUSTOM_API_BASE_URL=${CUSTOM_API_BASE_URL:-}
+      - CUSTOM_API_MODEL=${CUSTOM_API_MODEL:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-https://api.openai.com/v1}
+      - LLM_MODEL=${LLM_MODEL:-gpt-4o-mini}
       - LLM_API_KEY=${LLM_API_KEY:-}
       - TRUST_PROXY_HEADERS=true
     healthcheck:

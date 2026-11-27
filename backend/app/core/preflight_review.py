@@ -154,7 +154,7 @@ The following is read-only source context:
                     report = candidate.strip()
                     counts = _counts_from_report(report)
                     gate = "BLOCKED" if counts["P0"] or counts["P1"] else "APPROVED"
-                    engine = "vultr-inference"
+                    engine = "custom-api"
             except Exception as exc:
                 report, counts, gate = _static_report(key, repo_dir, str(exc))
         else:

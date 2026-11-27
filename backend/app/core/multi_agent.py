@@ -13,7 +13,7 @@ logger = logging.getLogger("codegraph.multi_agent")
 def get_openai_client(timeout: float = 60.0):
     """
     Creates an authentic OpenAI SDK client targeting the configured inference endpoint
-    (Vultr Serverless Inference, OpenAI, OpenRouter, Groq, Ollama).
+    (Custom API, OpenAI, OpenRouter, Groq, Ollama).
     """
     from openai import OpenAI
     import httpx
@@ -21,10 +21,11 @@ def get_openai_client(timeout: float = 60.0):
     config = get_llm_config()
     api_key = (
         config.get("api_key")
-        or os.getenv("VULTR_INFERENCE_API_KEY")
-        or os.getenv("VULTR_API_KEY")
+        or os.getenv("CUSTOM_API_KEY")
         or os.getenv("LLM_API_KEY")
         or os.getenv("OPENAI_API_KEY")
+        or os.getenv("VULTR_INFERENCE_API_KEY")
+        or os.getenv("VULTR_API_KEY")
         or ""
     ).strip()
     if not api_key:
@@ -33,9 +34,9 @@ def get_openai_client(timeout: float = 60.0):
     clean_key = re.sub(r'^(?:Bearer\s+|["\'])', '', api_key, flags=re.IGNORECASE)
     clean_key = re.sub(r'["\']$', '', clean_key).strip()
 
-    base_url = config.get("base_url", "") or os.getenv("VULTR_INFERENCE_BASE_URL") or "https://api.vultrinference.com/v1"
+    base_url = config.get("base_url", "") or os.getenv("CUSTOM_API_BASE_URL") or os.getenv("LLM_BASE_URL") or "https://api.openai.com/v1"
     norm_base = normalize_llm_base_url(base_url)
-    model = config.get("model", "") or os.getenv("LLM_MODEL") or "deepseek-v4.1-flash-1017"
+    model = config.get("model", "") or os.getenv("CUSTOM_API_MODEL") or os.getenv("LLM_MODEL") or "gpt-4o-mini"
 
     http_proxy = (config.get("http_proxy") or os.getenv("HTTP_PROXY") or os.getenv("HTTPS_PROXY") or "").strip()
     is_local_target = any(host in norm_base.lower() for host in ["host.docker.internal", "localhost", "127.0.0.1", "::1"])
@@ -152,8 +153,8 @@ class CodeReviewAgent:
         if clean_content:
             return clean_content
 
-        # Deliberately never expose a model's private reasoning channel.  Vultr's
-        # OpenAI-compatible API places the user-facing result in message.content.
+        # Deliberately never expose a model's private reasoning channel.
+        # The OpenAI-compatible Custom API places the user-facing result in message.content.
         raise ValueError("CodeReviewAgent: AI endpoint returned no final message.content.")
 
 

@@ -148,7 +148,7 @@ flowchart TD
     subgraph "Engine & Core Rules"
         ForgeEngine --> Rules["🛡️ Release Rules (Two-Person, CI, Zero-Red)"]
         ForgeEngine --> Registry["📚 13 Canonical Defects (Red, Orange, Yellow)"]
-        ForgeEngine -.->|Optional Deep Analysis| Vultr["🧠 Vultr Serverless Inference API"]
+        ForgeEngine -.->|Optional Deep Analysis| CustomAPI["🧠 Custom API Inference Engine"]
     end
 ```
 
