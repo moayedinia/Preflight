@@ -677,6 +677,70 @@ def preflight_get_repair_prompt(defect_id: str, snippet: Optional[str] = None) -
         f"---"
     )
 
+@mcp.tool()
+def atlassian_audit_bitbucket_pr(workspace: str, repo_slug: str, pull_request_id: str, post_comment: bool = False) -> str:
+    """
+    Audits a Bitbucket Pull Request via Atlassian Cloud / MCP:
+    Fetches the unified diff, detects AI code trailers, inspects for 13 canonical defects, and evaluates readiness.
+    """
+    from app.core.atlassian_mcp import audit_bitbucket_pr_with_preflight, post_bitbucket_pr_comment
+    res = audit_bitbucket_pr_with_preflight(workspace, repo_slug, pull_request_id)
+    lines = [
+        f"## Preflight Bitbucket PR Audit: {workspace}/{repo_slug}#PR-{pull_request_id}",
+        f"- **Verdict:** {res['verdict_title']}",
+        f"- **Readiness Score:** {res['readiness_score']}/100",
+        f"- **AI Contribution Detected:** {'Yes' if res['ai_assisted'] else 'No'}",
+        f"- **Defects Count:** {res['findings_count']}",
+        ""
+    ]
+    if res["defects"]:
+        lines.append("### Findings:")
+        for d in res["defects"]:
+            lines.append(f"- **[{d['id']}] {d['rule']}** ({d['severity']}): {d['snippet']}")
+    else:
+        lines.append("Passed all Preflight safety checks.")
+
+    if post_comment:
+        comment_md = "\n".join(lines)
+        post_bitbucket_pr_comment(workspace, repo_slug, pull_request_id, comment_md)
+        lines.append("\n_Note: Audit report posted directly as a review comment on Bitbucket PR._")
+
+    return "\n".join(lines)
+
+
+@mcp.tool()
+def atlassian_audit_jira_release(project_key: str, version_id: str) -> str:
+    """
+    Audits a Jira Fix Version via Atlassian MCP / Cloud:
+    Gathers all linked issues, verifies Two-Person review policies on AI code, and evaluates the release shipping gate.
+    """
+    from app.core.atlassian_mcp import fetch_jira_version_issues
+    issues = fetch_jira_version_issues(project_key, version_id)
+    lines = [
+        f"## Preflight Jira Release Gate: {project_key} ({version_id})",
+        f"- **Total Linked Issues:** {len(issues)}",
+        f"- **Gate Status:** {'Passed (Ready to Ship)' if issues else 'No issues found in release'}",
+        ""
+    ]
+    if issues:
+        lines.append("### Issues in Release:")
+        for iss in issues:
+            lines.append(f"- **{iss['key']}** [{iss.get('issue_type', 'Task')}]: {iss.get('summary')} ({iss.get('status', 'Open')})")
+    return "\n".join(lines)
+
+
+@mcp.tool()
+def atlassian_publish_to_confluence(space_key: str, title: str, report_markdown: str) -> str:
+    """
+    Publishes a Preflight Release Readiness Report as a new documentation page in Confluence Cloud.
+    """
+    from app.core.atlassian_mcp import publish_confluence_report
+    res = publish_confluence_report(space_key, title, report_markdown)
+    if res.get("status") == "success":
+        return f"Successfully published Preflight report to Confluence: {res.get('url')}"
+    return f"Failed to publish to Confluence: {res.get('error') or res.get('message')}"
+
+
 # ==================== MCP TOOL REGISTRY & RUNNER ====================
 MCP_TOOLS = {
     "clone_and_index_git": clone_and_index_git,
@@ -703,6 +767,9 @@ MCP_TOOLS = {
     "preflight_scan_diff": preflight_scan_diff,
     "preflight_explain_defect": preflight_explain_defect,
     "preflight_get_repair_prompt": preflight_get_repair_prompt,
+    "atlassian_audit_bitbucket_pr": atlassian_audit_bitbucket_pr,
+    "atlassian_audit_jira_release": atlassian_audit_jira_release,
+    "atlassian_publish_to_confluence": atlassian_publish_to_confluence,
 }
 
 

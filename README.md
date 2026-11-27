@@ -94,6 +94,17 @@ Preflight's Code Review reads the imported repository and reports P0–P3 findin
 - **No code execution:** Review operates only on the files already imported for the authenticated user.
 
 ---
+
+### 3. 🌐 Official Atlassian Remote MCP Server & Cloud Hub
+Preflight integrates directly with the official [Atlassian Remote MCP Server](https://github.com/atlassian/atlassian-mcp-server) hosted at https://mcp.atlassian.com/v2/mcp and Atlassian Cloud APIs (Jira, Bitbucket, Confluence):
+- **Jira Cloud:** Automated Fix Version & issue audit for release gates (/api/v1/atlassian/audit-release).
+- **Bitbucket Cloud:** Pull Request diff scanning with ISO-25010 readiness scoring, AI trailer detection, and automated review comments (/api/v1/atlassian/audit-pr).
+- **Confluence Cloud:** 1-Click publishing of release readiness audits and architectural quality reports directly to Confluence spaces (/api/v1/atlassian/publish-confluence).
+- **Agent Interoperability:** Exposes tlassian_audit_bitbucket_pr, tlassian_audit_jira_release, and tlassian_publish_to_confluence to external AI agents in Cursor, Claude Desktop, and Claude Code.
+
+---
+
+### 4. 📦 1-Click Codebase Export (Production-Ready ZIP)
 Once you audit and apply automated AI fixes to your project, you can download the entire updated, production-ready codebase:
 - **Download Project Button:** Positioned directly beside the *Import Project* button in the top navigation bar.
 - **In-Memory Streaming:** Handled via `GET /api/v1/repos/{repo_name}/download` with zero disk overhead.
