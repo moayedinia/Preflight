@@ -1512,3 +1512,114 @@ async def run_mcp_tool_endpoint(payload: McpToolExecuteRequest):
 
 
 
+
+
+# ==================== ATLASSIAN MCP & CLOUD INTEGRATION ====================
+class AtlassianConfigRequest(BaseModel):
+    site_url: Optional[str] = Field(None, max_length=500, description="Atlassian Cloud Site URL (e.g. https://your-company.atlassian.net)")
+    user_email: Optional[str] = Field(None, max_length=200, description="Atlassian Account Email")
+    api_token: Optional[str] = Field(None, max_length=500, description="Atlassian API Token / Personal Access Token")
+    oauth_token: Optional[str] = Field(None, max_length=1000, description="OAuth 2.1 Access Token")
+    mcp_url: Optional[str] = Field(None, max_length=500, description="Remote MCP Server URL (default: https://mcp.atlassian.com/v2/mcp)")
+
+
+class AtlassianPrAuditRequest(BaseModel):
+    workspace: str = Field(..., max_length=100, description="Bitbucket Workspace ID/slug")
+    repo_slug: str = Field(..., max_length=200, description="Bitbucket Repository slug")
+    pull_request_id: str = Field(..., max_length=50, description="Pull Request Number or ID")
+    diff_text: Optional[str] = Field(None, description="Optional custom unified diff text")
+    post_comment: Optional[bool] = Field(False, description="Whether to automatically post findings comment to PR")
+
+
+class AtlassianReleaseAuditRequest(BaseModel):
+    project_key: str = Field(..., max_length=50, description="Jira Project Key (e.g. PROJ)")
+    version_id: str = Field(..., max_length=100, description="Jira Fix Version Name or ID")
+
+
+class AtlassianPublishConfluenceRequest(BaseModel):
+    space_key: str = Field(..., max_length=100, description="Confluence Space Key")
+    title: str = Field(..., max_length=255, description="Page Title")
+    markdown_content: str = Field(..., description="Markdown content of the Preflight report")
+    parent_id: Optional[str] = Field(None, max_length=100, description="Parent page ID")
+
+
+@app.get("/api/v1/atlassian/config", tags=["Atlassian MCP"], dependencies=[Depends(verify_api_key)])
+def get_atlassian_settings_endpoint():
+    """Retrieves current Atlassian MCP & Cloud connection configuration."""
+    from app.core.atlassian_mcp import get_atlassian_config
+    return get_atlassian_config()
+
+
+@app.post("/api/v1/atlassian/config", tags=["Atlassian MCP"], dependencies=[Depends(verify_api_key)])
+def update_atlassian_settings_endpoint(payload: AtlassianConfigRequest):
+    """Updates runtime Atlassian MCP & Cloud credentials."""
+    from app.core.atlassian_mcp import set_atlassian_config
+    cfg = set_atlassian_config(
+        site_url=payload.site_url,
+        user_email=payload.user_email,
+        api_token=payload.api_token,
+        oauth_token=payload.oauth_token,
+        mcp_url=payload.mcp_url
+    )
+    return {"status": "success", "config": cfg}
+
+
+@app.post("/api/v1/atlassian/test", tags=["Atlassian MCP"], dependencies=[Depends(verify_api_key)])
+def test_atlassian_connection_endpoint():
+    """Probes reachability of mcp.atlassian.com and authenticates against Atlassian Cloud."""
+    from app.core.atlassian_mcp import test_atlassian_connection
+    connected, msg, meta = test_atlassian_connection()
+    return {"status": "success" if connected else "failed", "connected": connected, "message": msg, "meta": meta}
+
+
+@app.post("/api/v1/atlassian/audit-pr", tags=["Atlassian MCP"], dependencies=[Depends(verify_api_key)])
+def audit_bitbucket_pr_endpoint(payload: AtlassianPrAuditRequest):
+    """Audits a Bitbucket pull request diff for AI code trailers and canonical defects."""
+    from app.core.atlassian_mcp import audit_bitbucket_pr_with_preflight, post_bitbucket_pr_comment
+    result = audit_bitbucket_pr_with_preflight(
+        workspace=payload.workspace,
+        repo_slug=payload.repo_slug,
+        pr_id=payload.pull_request_id,
+        custom_diff=payload.diff_text
+    )
+    if payload.post_comment:
+        comment_md = (
+            f"### Preflight PR Code Review ({result['verdict_title']})\n\n"
+            f"- **Readiness Score:** {result['readiness_score']} / 100\n"
+            f"- **AI-Assisted Contribution:** {'Yes' if result['ai_assisted'] else 'No'}\n"
+            f"- **Defects Detected:** {result['findings_count']}\n\n"
+        )
+        if result['defects']:
+            for d in result['defects']:
+                comment_md += f"* **[{d['id']} - {d['severity']}]** {d['rule']}: {d.get('explanation') or d.get('detail')}\n"
+        post_bitbucket_pr_comment(payload.workspace, payload.repo_slug, payload.pull_request_id, comment_md)
+        result["comment_posted"] = True
+    return result
+
+
+@app.post("/api/v1/atlassian/audit-release", tags=["Atlassian MCP"], dependencies=[Depends(verify_api_key)])
+def audit_jira_release_endpoint(payload: AtlassianReleaseAuditRequest):
+    """Audits all tickets and linked PRs in a Jira Fix Version to verify release gates."""
+    from app.core.atlassian_mcp import fetch_jira_version_issues
+    issues = fetch_jira_version_issues(payload.project_key, payload.version_id)
+    return {
+        "status": "success",
+        "project_key": payload.project_key,
+        "version_id": payload.version_id,
+        "issues_count": len(issues),
+        "issues": issues,
+        "verdict": "ready" if len(issues) > 0 else "unassessed"
+    }
+
+
+@app.post("/api/v1/atlassian/publish-confluence", tags=["Atlassian MCP"], dependencies=[Depends(verify_api_key)])
+def publish_confluence_report_endpoint(payload: AtlassianPublishConfluenceRequest):
+    """Publishes a Preflight Release Readiness Report as a new page in Confluence Cloud."""
+    from app.core.atlassian_mcp import publish_confluence_report
+    res = publish_confluence_report(
+        space_key=payload.space_key,
+        title=payload.title,
+        markdown_content=payload.markdown_content,
+        parent_id=payload.parent_id
+    )
+    return res

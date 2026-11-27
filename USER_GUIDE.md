@@ -12,7 +12,9 @@
 6. [1-Click Ship Assets (README & .env.example)](#6-1-click-ship-assets-readme--envexample)
 7. [AI Provider Configuration (OpenAI / OpenRouter / Local)](#7-ai-provider-configuration-openai--openrouter--local)
 8. [MCP Integration (Cursor & Claude Desktop)](#8-mcp-integration-cursor--claude-desktop)
-9. [REST API Documentation & Endpoints](#9-rest-api-documentation--endpoints)
+9. [Atlassian Remote MCP Server & Cloud Hub](#9-atlassian-remote-mcp-server--cloud-hub)
+10. [REST API Documentation & Endpoints](#10-rest-api-documentation--endpoints)
+
 
 ---
 
@@ -214,7 +216,31 @@ Now your AI assistant in Cursor or Claude Desktop can directly invoke Preflight 
 
 ---
 
-## 9. REST API Documentation & Endpoints
+---
+
+## 9. Atlassian Remote MCP Server & Cloud Hub
+
+Preflight integrates directly with the official [Atlassian Remote MCP Server](https://github.com/atlassian/atlassian-mcp-server) hosted at https://mcp.atlassian.com/v2/mcp and Atlassian Cloud products:
+
+### 1. Connecting Atlassian Cloud in Preflight:
+1. Open the Preflight Dashboard (http://localhost:8001).
+2. Click **Settings** in the top navigation bar.
+3. Open the **Atlassian MCP & Cloud Hub** card.
+4. Fill in:
+   - **Atlassian Site URL:** e.g. https://your-company.atlassian.net
+   - **Atlassian Email:** e.g. dev@company.com
+   - **API Token / MCP Token:** Atlassian API Token from id.atlassian.com/manage-profile/security/api-tokens
+   - **Remote MCP URL:** https://mcp.atlassian.com/v2/mcp
+5. Click **Test Atlassian MCP** to verify connection.
+
+### 2. Available FastMCP Tools for Cursor & Claude Code:
+- tlassian_audit_bitbucket_pr: Audits a Bitbucket Pull Request diff for canonical defects, security leaks, and AI commit trailers.
+- tlassian_audit_jira_release: Audits all Jira issues in a Fix Version against the Two-Person Rule and CI passing policy.
+- tlassian_publish_to_confluence: Automatically publishes the Preflight Readiness Report into a specified Confluence space.
+
+---
+
+## 10. REST API Documentation & Endpoints
 
 All endpoints are documented interactively at `http://localhost:8001/docs`:
 
