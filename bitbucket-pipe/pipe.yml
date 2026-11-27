@@ -1,0 +1,27 @@
+name: Preflight Verified Fix Loop
+image: preflightdev/bitbucket-pipe:1.0.0
+description: Scans PR changes for P0 Red blockers, runs repository tests, posts Code Insights annotations, and reports fingerprinted results to the Preflight Forge app.
+repository: https://github.com/mohamadreza1368/Vultr_Hackathon
+maintainer:
+  name: Preflight Team
+  website: https://github.com/mohamadreza1368/Vultr_Hackathon
+tags:
+  - security
+  - code-quality
+  - ai-code
+  - preflight
+  - jira
+variables:
+  - name: PREFLIGHT_WEBTRIGGER_URL
+    description: Forge Web Trigger URL from the Preflight app Setup page.
+  - name: PREFLIGHT_WEBHOOK_SECRET
+    description: Shared secret used to HMAC-SHA256 sign reports sent to the Forge Web Trigger.
+  - name: PREFLIGHT_TEST_CMD
+    description: Optional custom test command (auto-detects pytest or npm test if omitted).
+    default: ""
+  - name: JIRA_PROJECT_KEY
+    description: Target Jira project key for blocker work items (e.g. SHOP).
+    default: "SHOP"
+  - name: FIX_VERSION
+    description: Target Jira Fix Version (e.g. 2.4).
+    default: ""

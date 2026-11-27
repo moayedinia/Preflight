@@ -437,6 +437,50 @@
     </table>
   </div>
 
+  <!-- Verified Fix Loop (Jira Issue Panel 5-State Lifecycle) -->
+  <div class="card" style="margin-top: 16px;" id="verified-loop-card">
+    <div class="card-title">
+      <span>Verified Fix Loop &middot; Blocker Lifecycle</span>
+      <span id="loop-issue-badge" style="font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--ds-blue-light); color: var(--ds-blue-bold); font-weight: 700;">5-State Gate</span>
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;" id="loop-stepper">
+      <span class="tag-passed" style="background: var(--ds-blue-light); color: var(--ds-blue-bold);">1. Detected</span>
+      <span class="tag-passed" style="background: var(--ds-surface-overlay); color: var(--ds-text-subtle);">2. Fix pushed</span>
+      <span class="tag-passed" style="background: var(--ds-surface-overlay); color: var(--ds-text-subtle);">3. Tested</span>
+      <span class="tag-passed" style="background: var(--ds-green-light); color: var(--ds-green-bold);">4. Verified</span>
+      <span class="tag-failed">5. Failed</span>
+    </div>
+    <div id="loop-status-summary" style="font-size: 13px; color: var(--ds-text);">
+      Tickets close only when a subsequent Bitbucket Pipelines run proves the fingerprint is gone and tests pass.
+    </div>
+  </div>
+
+  <!-- Judge & Workspace Setup Snippet -->
+  <div class="card" style="margin-top: 16px;">
+    <div class="card-title">
+      <span>Bitbucket Pipelines Setup (Judge &amp; Admin Quickstart)</span>
+      <button class="btn btn-secondary" style="padding: 4px 10px; font-size: 11px;" onclick="copySetupSnippet()">Copy bitbucket-pipelines.yml</button>
+    </div>
+    <p style="font-size: 12px; color: var(--ds-text-subtle); margin-bottom: 8px;">
+      Enable <strong>Custom Merge Checks</strong> in Bitbucket Workspace Settings and add secured Pipelines variables:
+      <code>PREFLIGHT_WEBTRIGGER_URL</code> and <code>PREFLIGHT_WEBHOOK_SECRET</code>.
+    </p>
+    <pre class="code-box" id="setup-pipelines-snippet">image: python:3.11-slim
+
+pipelines:
+  pull-requests:
+    '**':
+      - step:
+          name: Preflight Verified Fix Loop
+          script:
+            - pipe: docker://preflightdev/bitbucket-pipe:1.0.0
+              variables:
+                PREFLIGHT_WEBTRIGGER_URL: $PREFLIGHT_WEBTRIGGER_URL
+                PREFLIGHT_WEBHOOK_SECRET: $PREFLIGHT_WEBHOOK_SECRET
+                JIRA_PROJECT_KEY: "SHOP"
+                FIX_VERSION: "2.4"</pre>
+  </div>
+
   <!-- Modal for Explanations and Repair Prompts -->
   <div id="detail-modal" class="modal-overlay">
     <div class="modal-card">
@@ -622,6 +666,23 @@
       closeModal();
     }
 
+    function copySetupSnippet() {
+      const text = document.getElementById('setup-pipelines-snippet').innerText;
+      navigator.clipboard.writeText(text);
+      alert('bitbucket-pipelines.yml snippet copied to clipboard!');
+    }
+
+    async function loadIssueLoopStatus() {
+      if (!bridge) return;
+      try {
+        const res = await bridge.invoke('getIssueLoopStatus', {});
+        if (res && res.found) {
+          document.getElementById('loop-issue-badge').innerText = `${res.issueKey}: ${res.state}`;
+          document.getElementById('loop-status-summary').innerText = res.summary;
+        }
+      } catch (e) {}
+    }
+
     function triggerRovoAudit() {
       alert("Invoking Preflight AI Code Guardian Rovo Agent across all linked pull requests...");
     }
@@ -631,7 +692,10 @@
     }
 
     // Initial load
-    window.addEventListener('DOMContentLoaded', loadData);
+    window.addEventListener('DOMContentLoaded', () => {
+      loadData();
+      loadIssueLoopStatus();
+    });
   </script>
 </body>
 </html>

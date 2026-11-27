@@ -7,6 +7,12 @@ import { getDefectById, scanDiffForDefects } from '../engine/defect-registry.js'
 import { calculateReadinessScore } from '../engine/scoring.js';
 import { evaluateReleaseRules, PullRequestMetadata } from '../engine/rules.js';
 import { collectReleaseArtifacts } from '../engine/release-pipeline.js';
+import {
+  answerIssueVerification,
+  answerShipReadiness,
+  answerUncheckedScope,
+} from '../engine/verified-loop.js';
+import { sharedForgeStore } from '../storage/forge-store.js';
 
 /**
  * Action 1: assess_release
@@ -18,14 +24,16 @@ export async function assessReleaseActionHandler(payload: {
   pullRequests?: PullRequestMetadata[];
 }) {
   const versionId = payload.versionId || "Release 2.4";
+  const loopStatus = await answerShipReadiness(versionId, sharedForgeStore);
   const { pullRequests, scoreReport } = await collectReleaseArtifacts(versionId, payload.pullRequests);
   const evaluation = evaluateReleaseRules(versionId, versionId, pullRequests, scoreReport);
 
   return {
     success: true,
     release: evaluation.versionName,
-    verdict: evaluation.overallVerdict,
-    headline: evaluation.headline,
+    verdict: loopStatus.totalBlockers > 0 ? (loopStatus.canShip ? "READY" : "BLOCKED") : evaluation.overallVerdict,
+    headline: loopStatus.totalBlockers > 0 ? loopStatus.summary : evaluation.headline,
+    verifiedFixLoop: loopStatus,
     qualityScore: evaluation.scoreReport.overallScore,
     aiCodeDetected: evaluation.aiCodeDetected,
     aiEvidence: evaluation.aiEvidenceSummary,
@@ -181,5 +189,29 @@ Preserve all other logic, comments, and unaffected functions. Return only the ve
     defectId: defect.id,
     rule: defect.rule,
     repairPrompt: prompt
+  };
+}
+
+/**
+ * Action 5: verify_issue
+ * Answers "Is SHOP-32 really fixed?" from the Verified Fix Loop store.
+ */
+export async function verifyIssueActionHandler(payload: { issueKey: string }) {
+  const issueKey = (payload.issueKey || '').trim();
+  const result = await answerIssueVerification(issueKey, sharedForgeStore);
+  return {
+    success: true,
+    ...result,
+  };
+}
+
+/**
+ * Action 6: explain_unchecked_scope
+ * Answers "What wasn't checked?" transparently for Rovo & release audits.
+ */
+export async function explainUncheckedScopeActionHandler() {
+  return {
+    success: true,
+    ...answerUncheckedScope(),
   };
 }

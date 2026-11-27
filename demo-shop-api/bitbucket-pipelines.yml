@@ -1,0 +1,14 @@
+image: python:3.11-slim
+
+pipelines:
+  pull-requests:
+    '**':
+      - step:
+          name: Preflight Verified Fix Loop
+          script:
+            - pipe: docker://preflightdev/bitbucket-pipe:1.0.0
+              variables:
+                PREFLIGHT_WEBTRIGGER_URL: $PREFLIGHT_WEBTRIGGER_URL
+                PREFLIGHT_WEBHOOK_SECRET: $PREFLIGHT_WEBHOOK_SECRET
+                JIRA_PROJECT_KEY: "SHOP"
+                FIX_VERSION: "2.4"
