@@ -2289,7 +2289,7 @@ Click "Run Preflight Review" to read the entire codebase and generate comprehens
       const list = document.getElementById('defects-list');
       if (list) {
         list.innerHTML = `
-          <div class="border border-red-500/40 rounded-2xl p-6 bg-red-950/20 text-center space-y-4 shadow-xl">
+          <div data-llm-error="true" class="border border-red-500/40 rounded-2xl p-6 bg-red-950/20 text-center space-y-4 shadow-xl">
             <div class="w-12 h-12 rounded-2xl bg-red-500/20 text-red-400 mx-auto flex items-center justify-center">
               <i data-lucide="alert-triangle" class="w-6 h-6"></i>
             </div>
@@ -2316,6 +2316,45 @@ Click "Run Preflight Review" to read the entire codebase and generate comprehens
 
       if (window.lucide) lucide.createIcons();
       openModal('modal-settings');
+    }
+
+    function clearLlmDisconnectedError() {
+      const list = document.getElementById('defects-list');
+      const statusEl = document.getElementById('readiness-status');
+      const hasErrorCard = !!(list && list.querySelector('[data-llm-error="true"]'));
+      const hasOfflineStatus = !!(statusEl && statusEl.innerText.includes('AI Not Connected'));
+      const wasDisconnected = hasErrorCard || hasOfflineStatus;
+
+      if (statusEl && hasOfflineStatus) {
+        statusEl.innerText = 'AI Connected ✓';
+        statusEl.className = 'text-[11px] text-emerald-400 font-semibold';
+      }
+
+      if (hasErrorCard && list) {
+        if (typeof allDefects !== 'undefined' && allDefects.length > 0) {
+          renderAuditResults();
+        } else {
+          const rBadge = document.getElementById('badge-red-count');
+          const oBadge = document.getElementById('badge-orange-count');
+          const yBadge = document.getElementById('badge-yellow-count');
+          if (rBadge && rBadge.innerText === 'Offline') rBadge.innerText = '0';
+          if (oBadge && oBadge.innerText === 'Offline') oBadge.innerText = '0';
+          if (yBadge && yBadge.innerText === 'Offline') yBadge.innerText = '0';
+          list.innerHTML = `
+            <div class="border border-emerald-500/30 rounded-2xl p-6 bg-emerald-950/10 text-center space-y-3">
+              <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 mx-auto flex items-center justify-center">
+                <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+              </div>
+              <div class="space-y-1">
+                <h3 class="text-sm font-bold text-white">AI Language Model Connected</h3>
+                <p class="text-xs text-slate-300">API key verified. Click <strong>Run Full Audit</strong> to analyze your repository.</p>
+              </div>
+            </div>
+          `;
+          if (window.lucide) lucide.createIcons();
+        }
+      }
+      return wasDisconnected;
     }
 
     function renderAuditResults() {
@@ -3853,12 +3892,23 @@ Please update the code accordingly. Then come back and run Preflight again to ch
       const httpProxy = p ? p.value.trim() : '';
 
       try {
-        // Save LLM settings
-        await fetch(`${API_BASE}/api/v1/config/llm`, {
+        // Save & verify LLM settings
+        const llmRes = await fetch(`${API_BASE}/api/v1/config/llm`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ base_url: baseUrl, model: model, api_key: apiKey, http_proxy: httpProxy })
+          body: JSON.stringify({
+            base_url: baseUrl,
+            model: model,
+            api_key: apiKey,
+            http_proxy: httpProxy,
+            test_connection: Boolean(apiKey)
+          })
         });
+        const llmData = await llmRes.json().catch(() => ({}));
+        if (!llmRes.ok) {
+          showToast('Error saving LLM settings: ' + (llmData.detail || llmRes.status), true);
+          return;
+        }
 
         // Save Embedding settings to match API
         await fetch(`${API_BASE}/api/v1/config/embedding`, {
@@ -3902,8 +3952,27 @@ Please update the code accordingly. Then come back and run Preflight again to ch
         }
 
         updateApiKeyUiState(apiKey);
-        showToast('Settings saved successfully!');
+        const resBox = document.getElementById('settings-test-result');
+        if (apiKey && llmData && llmData.connected === false) {
+          const errMsg = llmData.message || 'Invalid API key or connection failed.';
+          if (resBox) {
+            resBox.className = 'p-3 rounded-xl text-xs bg-red-500/10 border border-red-500/30 text-red-300';
+            resBox.innerText = '⚠️ ' + errMsg;
+            resBox.classList.remove('hidden');
+          }
+          showToast('⚠️ ' + errMsg, true);
+          return;
+        }
+
+        if (resBox) {
+          resBox.classList.add('hidden');
+        }
+        const wasDisconnected = clearLlmDisconnectedError();
+        showToast('Settings saved & AI connected!');
         closeModal('modal-settings');
+        if (wasDisconnected && typeof currentRepo !== 'undefined' && currentRepo && typeof runFullAudit === 'function') {
+          runFullAudit();
+        }
       } catch (e) {
         showToast('Error saving settings', true);
       }
@@ -3946,6 +4015,8 @@ Please update the code accordingly. Then come back and run Preflight again to ch
           if (data.connected && data.status === 'success') {
             resBox.className = 'p-3 rounded-xl text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300';
             resBox.innerText = '✓ ' + (data.message || 'Connected and verified with model "' + model + '"!');
+            updateApiKeyUiState(apiKey);
+            clearLlmDisconnectedError();
           } else {
             resBox.className = 'p-3 rounded-xl text-xs bg-red-500/10 border border-red-500/30 text-red-300';
             resBox.innerText = '⚠️ ' + (data.message || data.error || 'Connection failed. Please check endpoint, API key, and model name.');
