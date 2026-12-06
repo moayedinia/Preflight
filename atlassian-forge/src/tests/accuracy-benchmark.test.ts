@@ -5,9 +5,9 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { scanDiffForDefects, getAllDefects } from '../engine/defect-registry.ts';
-import { calculateReadinessScore } from '../engine/scoring.ts';
-import { detectAiAssistedPr, evaluateReleaseRules, type PullRequestMetadata } from '../engine/rules.ts';
+import { scanDiffForDefects, getAllDefects } from '../engine/defect-registry.js';
+import { calculateReadinessScore } from '../engine/scoring.js';
+import { detectAiAssistedPr, evaluateReleaseRules, type PullRequestMetadata } from '../engine/rules.js';
 
 // ---------------------------------------------------------------------------
 // Part 1: Verify 13 Canonical Defects & Scoring Parity with eval/run.mjs
