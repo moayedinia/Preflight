@@ -3,7 +3,7 @@
  * Verified Fix Loop + Release Check + Rovo Agent & Remote MCP.
  */
 
-import Resolver from '@forge/resolver';
+import ResolverModule from '@forge/resolver';
 import {
   assessReleaseActionHandler,
   scanPrActionHandler,
@@ -22,15 +22,16 @@ import {
 import { sharedForgeJira, sharedForgeStore } from './storage/forge-store.js';
 
 // 1. Forge UI Resolver for Jira Release Panel, Jira Issue Panel & Setup Page
-const resolver = new Resolver();
+const ResolverCtor = (ResolverModule as any).default ?? ResolverModule;
+const resolver = new ResolverCtor();
 
-resolver.define('getReleaseAssessment', async (req) => {
+resolver.define('getReleaseAssessment', async (req: any) => {
   const context = req.context as any;
   const versionId = context?.extension?.version?.id || context?.extension?.version?.name || '2.4';
   return await assessReleaseActionHandler({ versionId });
 });
 
-resolver.define('getIssueLoopStatus', async (req) => {
+resolver.define('getIssueLoopStatus', async (req: any) => {
   const context = req.context as any;
   const issueKey = (req.payload as any)?.issueKey || context?.extension?.issue?.key || '';
   if (!issueKey) {
@@ -70,17 +71,17 @@ pipelines:
   };
 });
 
-resolver.define('scanPullRequest', async (req) => {
+resolver.define('scanPullRequest', async (req: any) => {
   const { pullRequestId, repositorySlug, diffText } = req.payload as any;
   return await scanPrActionHandler({ pullRequestId, repositorySlug, diffText });
 });
 
-resolver.define('explainRule', async (req) => {
+resolver.define('explainRule', async (req: any) => {
   const { ruleId } = req.payload as any;
   return await explainRuleActionHandler({ ruleId });
 });
 
-resolver.define('getRepairPrompt', async (req) => {
+resolver.define('getRepairPrompt', async (req: any) => {
   const { defectId, fileSnippet, filePath } = req.payload as any;
   return await getRepairPromptActionHandler({ defectId, fileSnippet, filePath });
 });

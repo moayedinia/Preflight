@@ -13,7 +13,8 @@ import {
   type JiraClientAdapter,
   type LoopState,
   type PipeFinding,
-} from '../engine/verified-loop.ts';
+} from '../engine/verified-loop.js';
+import { mergeCheckHandler, webTriggerHandler } from '../index.js';
 
 class MockJiraAdapter implements JiraClientAdapter {
   private counter = 30;
@@ -208,5 +209,79 @@ describe('Preflight Verified Fix Loop (Integration Strategy)', () => {
 
     const scope = answerUncheckedScope();
     assert.ok(scope.notChecked.some((s) => s.includes('Runtime behaviour')));
+  });
+
+  it('validates Forge webTriggerHandler and mergeCheckHandler end-to-end', async () => {
+    process.env.PREFLIGHT_WEBHOOK_SECRET = 'forge-test-secret';
+
+    // 1. Reject invalid signature
+    const badRes = await webTriggerHandler({
+      body: JSON.stringify({ commit_hash: 'c1' }),
+      headers: { 'x-preflight-signature': 'sha256=invalid' },
+    });
+    assert.equal(badRes.statusCode, 401);
+
+    // 2. Accept valid signed report with 1 blocker -> mergeCheckHandler blocks
+    const body1 = JSON.stringify({
+      workspace: 'priflight-ws',
+      repo_slug: 'shop-api',
+      commit_hash: 'c1000001',
+      pr_id: '7',
+      project_key: 'SHOP',
+      fix_version: '2.4',
+      tests_passed: true,
+      findings: [
+        {
+          defect_id: 'RED-01',
+          rule: 'Leaked API keys',
+          file: 'config.py',
+          line: 1,
+          snippet: 'STRIPE_KEY = "sk_live_test"',
+          fingerprint: 'fp_forge_001',
+          explanation: 'Hardcoded key',
+          repair_prompt: 'Use env var',
+        },
+      ],
+    });
+    const sig1 = 'sha256=' + crypto.createHmac('sha256', 'forge-test-secret').update(body1).digest('hex');
+    const okRes1 = await webTriggerHandler({
+      body: body1,
+      headers: { 'x-preflight-signature': sig1 },
+    });
+    assert.equal(okRes1.statusCode, 200);
+
+    const mergeBlocked = await mergeCheckHandler({
+      workspace: { slug: 'priflight-ws' },
+      repository: { slug: 'shop-api' },
+      pullrequest: { id: 7, source: { commit: { hash: 'c1000001' } } },
+    });
+    assert.equal(mergeBlocked.success, false);
+
+    // 3. Clean commit -> mergeCheckHandler passes
+    const body2 = JSON.stringify({
+      workspace: 'priflight-ws',
+      repo_slug: 'shop-api',
+      commit_hash: 'c1000002',
+      pr_id: '7',
+      project_key: 'SHOP',
+      fix_version: '2.4',
+      tests_passed: true,
+      findings: [],
+    });
+    const sig2 = 'sha256=' + crypto.createHmac('sha256', 'forge-test-secret').update(body2).digest('hex');
+    const okRes2 = await webTriggerHandler({
+      body: body2,
+      headers: { 'x-preflight-signature': sig2 },
+    });
+    assert.equal(okRes2.statusCode, 200);
+
+    const mergePassed = await mergeCheckHandler({
+      workspace: { slug: 'priflight-ws' },
+      repository: { slug: 'shop-api' },
+      pullrequest: { id: 7, source: { commit: { hash: 'c1000002' } } },
+    });
+    assert.equal(mergePassed.success, true);
+
+    delete process.env.PREFLIGHT_WEBHOOK_SECRET;
   });
 });

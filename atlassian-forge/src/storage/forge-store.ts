@@ -16,6 +16,9 @@ import {
 
 let _forgeApi: any = null;
 async function getForgeApi() {
+  if (!(globalThis as any).__forge_runtime__) {
+    return false;
+  }
   if (_forgeApi !== null) return _forgeApi;
   try {
     const mod = await import('@forge/api');
