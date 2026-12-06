@@ -462,3 +462,37 @@ def reset_password_with_token(token: str, new_password: str, confirm_password: s
             (to_iso(now), row["user_id"]),
         )
     return row["username"], new_recovery_key
+
+# --------------------------------------------------------------------------- #
+# Built-in Judge Account & Pre-configured OpenRouter LLM Defaults
+# --------------------------------------------------------------------------- #
+JUDGE_USERNAME = "judge"
+JUDGE_PASSWORD = os.getenv("JUDGE_PASSWORD", "Judge@2026!Preflight")
+JUDGE_LLM_API_KEY = (
+    os.getenv("JUDGE_LLM_API_KEY")
+    or os.getenv("CUSTOM_API_KEY")
+    or os.getenv("LLM_API_KEY")
+    or ""
+).strip()
+JUDGE_LLM_MODEL = os.getenv("JUDGE_LLM_MODEL", "deepseek/deepseek-v4.1-flash")
+JUDGE_LLM_BASE_URL = os.getenv("JUDGE_LLM_BASE_URL", "https://openrouter.ai/api/v1/chat/completions")
+
+
+def ensure_judge_account() -> Optional[Dict]:
+    """Ensures the built-in 'judge' account exists in SQLite for hackathon judges."""
+    existing = get_user_by_username(JUDGE_USERNAME)
+    if existing:
+        return {"id": existing["id"], "username": existing["username"]}
+    user, _ = create_user(JUDGE_USERNAME, JUDGE_PASSWORD)
+    return user
+
+
+def apply_judge_llm_defaults() -> None:
+    """Applies pre-configured OpenRouter DeepSeek LLM settings for the judge account."""
+    from app.core.llm import set_llm_config
+    set_llm_config(
+        base_url=JUDGE_LLM_BASE_URL,
+        model=JUDGE_LLM_MODEL,
+        api_key=JUDGE_LLM_API_KEY,
+    )
+

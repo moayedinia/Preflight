@@ -242,6 +242,8 @@ def normalize_llm_base_url(base_url: str) -> str:
     parsed = urlparse(normalized)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise ValueError("LLM base URL must be an absolute http(s) URL.")
+    if normalized.endswith("/chat/completions"):
+        normalized = normalized[: -len("/chat/completions")]
     if not normalized.endswith("/v1"):
         normalized += "/v1"
     return _clean_slashes(normalized)
