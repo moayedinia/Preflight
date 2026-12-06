@@ -130,6 +130,11 @@ def _stored_git_url(value: str) -> str:
 @app.on_event("startup")
 def on_startup():
     init_db()
+    try:
+        from app.core.auth import ensure_judge_account
+        ensure_judge_account()
+    except Exception as exc:
+        print(f"[Judge account seed warning] {exc}", flush=True)
     if os.getenv("TESTING") == "1":
         return
     import threading

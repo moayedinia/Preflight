@@ -71,6 +71,8 @@ def login(payload: LoginRequest, request: Request, response: Response):
         raise HTTPException(status_code=401, detail="Invalid username or password.")
 
     auth.login_failures_by_user.reset(user_key)
+    if (user["username"] or "").lower() == auth.JUDGE_USERNAME:
+        auth.apply_judge_llm_defaults()
     token, csrf_token = auth.create_session(user["id"])
     auth.set_session_cookie(response, request, token)
     response.headers["Cache-Control"] = "no-store"
@@ -90,6 +92,11 @@ def logout(request: Request, response: Response):
 
 @router.get("/me")
 def me(response: Response, user: CurrentUser = Depends(require_user)):
+    if (user.username or "").lower() == auth.JUDGE_USERNAME:
+        from app.core.llm import get_llm_config
+        cfg = get_llm_config()
+        if not cfg.get("api_key"):
+            auth.apply_judge_llm_defaults()
     response.headers["Cache-Control"] = "no-store"
     return _session_payload(user.id, user.username, user.csrf_token)
 
