@@ -45,8 +45,8 @@ def is_known_proxy_port(url_str: str) -> Tuple[bool, Optional[int]]:
             pass
     return False, None
 
-DEFAULT_LLM_BASE_URL = os.getenv("CUSTOM_API_BASE_URL") or os.getenv("LLM_BASE_URL") or "https://api.openai.com/v1"
-DEFAULT_LLM_MODEL = os.getenv("CUSTOM_API_MODEL") or os.getenv("LLM_MODEL") or "gpt-4o-mini"
+DEFAULT_LLM_BASE_URL = os.getenv("CUSTOM_API_BASE_URL") or os.getenv("LLM_BASE_URL") or "https://openrouter.ai/api/v1"
+DEFAULT_LLM_MODEL = os.getenv("CUSTOM_API_MODEL") or os.getenv("LLM_MODEL") or "deepseek/deepseek-v4.1-flash"
 
 _MEMORY_LLM_CONFIG = {}
 
@@ -67,7 +67,10 @@ def get_llm_config() -> dict:
                 if not cfg.get("model"):
                     cfg["model"] = (os.getenv("LLM_MODEL") or "").strip() or DEFAULT_LLM_MODEL
                 if not cfg.get("api_key"):
-                    cfg["api_key"] = (os.getenv("CUSTOM_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("VULTR_INFERENCE_API_KEY") or os.getenv("VULTR_API_KEY") or "").strip()
+                    cfg["api_key"] = (os.getenv("CUSTOM_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("JUDGE_LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("VULTR_INFERENCE_API_KEY") or os.getenv("VULTR_API_KEY") or "").strip()
+                    if cfg["api_key"]:
+                        cfg["base_url"] = normalize_llm_base_url(DEFAULT_LLM_BASE_URL)
+                        cfg["model"] = DEFAULT_LLM_MODEL
                 # Auto-sanitize if 20128 was mistakenly placed in http_proxy instead of base_url
                 if "20128" in (cfg.get("http_proxy") or ""):
                     if "20128" not in (cfg.get("base_url") or ""):
@@ -94,7 +97,7 @@ def get_llm_config() -> dict:
     return {
         "base_url": clean_env_base,
         "model": (os.getenv("LLM_MODEL") or "").strip() or DEFAULT_LLM_MODEL,
-        "api_key": (os.getenv("CUSTOM_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("VULTR_INFERENCE_API_KEY") or os.getenv("VULTR_API_KEY") or "").strip(),
+        "api_key": (os.getenv("CUSTOM_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("JUDGE_LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("VULTR_INFERENCE_API_KEY") or os.getenv("VULTR_API_KEY") or "").strip(),
         "http_proxy": env_proxy
     }
 
