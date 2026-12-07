@@ -2249,14 +2249,39 @@ def _validate_fixed_source(original: str, fixed: str, suffix: str, snippet: Opti
 
     clean_snippet = (snippet or "").strip()
     if 8 <= len(clean_snippet) <= 5000 and clean_snippet in original and clean_snippet in cleaned_fixed:
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "error_code": "SNIPPET_UNCHANGED",
-                "message": "The reported offending code snippet remained unmodified by the AI.",
-                "suggested_action": "The original file was preserved. Click 'Retry Fix' or use 'Copy Prompt' to fix manually."
-            }
+        # Allow valid fixes that wrap or guard the snippet (e.g. adding loading state,
+        # auth checks, or validation in the surrounding lines). Only reject if the
+        # entire +/-15-line neighborhood around the snippet remained untouched.
+        import difflib
+        orig_lines = original.splitlines()
+        fixed_lines = cleaned_fixed.splitlines()
+        first_snip_line = clean_snippet.splitlines()[0].strip()
+        snip_line_idx = next(
+            (i for i, ln in enumerate(orig_lines) if first_snip_line and first_snip_line in ln),
+            None,
         )
+        neighborhood_modified = False
+        if snip_line_idx is not None:
+            win_start = max(0, snip_line_idx - 2)
+            win_end = min(len(orig_lines), snip_line_idx + len(clean_snippet.splitlines()) + 1)
+            for tag, i1, i2, _j1, _j2 in difflib.SequenceMatcher(None, orig_lines, fixed_lines).get_opcodes():
+                if tag == "equal":
+                    continue
+                if i1 < i2 and max(i1, win_start) < min(i2, win_end):
+                    neighborhood_modified = True
+                    break
+                if i1 == i2 and win_start <= i1 <= win_end and i1 < len(orig_lines):
+                    neighborhood_modified = True
+                    break
+        if not neighborhood_modified:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "error_code": "SNIPPET_UNCHANGED",
+                    "message": "The reported offending code snippet remained unmodified by the AI.",
+                    "suggested_action": "The original file was preserved. Click 'Retry Fix' or use 'Copy Prompt' to fix manually."
+                }
+            )
 
     if suffix.lower() == ".py":
         try:
