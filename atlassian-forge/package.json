@@ -10,10 +10,11 @@
   },
   "dependencies": {
     "@forge/api": "^5.1.0",
+    "@forge/kvs": "^2.1.4",
     "@forge/resolver": "^1.6.0"
   },
   "devDependencies": {
-    "typescript": "^5.4.5",
-    "@types/node": "^20.12.7"
+    "@types/node": "^20.12.7",
+    "typescript": "^5.4.5"
   }
 }

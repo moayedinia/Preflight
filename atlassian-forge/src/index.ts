@@ -17,11 +17,13 @@ import {
   evaluateMergeCheck,
   processPipeReport,
   verifyWebhookSignature,
+  type JiraClientAdapter,
   type PipeReportPayload,
+  type VerifiedLoopStore,
 } from './engine/verified-loop.js';
 import { sharedForgeJira, sharedForgeStore } from './storage/forge-store.js';
 
-// 1. Forge UI Resolver for Jira Release Panel, Jira Issue Panel & Setup Page
+// 1. Forge UI Resolver for Jira Project Page, Jira Issue Panel & Setup Page
 const ResolverCtor = (ResolverModule as any).default ?? ResolverModule;
 const resolver = new ResolverCtor();
 
@@ -49,6 +51,7 @@ pipelines:
       - step:
           name: Preflight Verified Fix Loop
           script:
+            # Run after your repo's dependency install step so repo tests have all dependencies
             - pipe: docker://preflightdev/bitbucket-pipe:1.0.0
               variables:
                 PREFLIGHT_WEBTRIGGER_URL: $PREFLIGHT_WEBTRIGGER_URL
@@ -72,8 +75,8 @@ pipelines:
 });
 
 resolver.define('scanPullRequest', async (req: any) => {
-  const { pullRequestId, repositorySlug, diffText } = req.payload as any;
-  return await scanPrActionHandler({ pullRequestId, repositorySlug, diffText });
+  const { pullRequestId, repositorySlug, workspace, diffText } = req.payload as any;
+  return await scanPrActionHandler({ pullRequestId, repositorySlug, workspace, diffText });
 });
 
 resolver.define('explainRule', async (req: any) => {
@@ -89,17 +92,30 @@ resolver.define('getRepairPrompt', async (req: any) => {
 export const releasePanelResolver = resolver.getDefinitions();
 
 // 2. Forge Web Trigger: receives signed scan reports from the Bitbucket Pipe
-export async function webTriggerHandler(request: {
-  body?: string;
-  headers?: Record<string, string | string[]>;
-}) {
+export async function handleWebTrigger(
+  request: {
+    body?: string;
+    headers?: Record<string, string | string[]>;
+  },
+  store: VerifiedLoopStore = sharedForgeStore,
+  jira: JiraClientAdapter = sharedForgeJira
+) {
   const rawBody = typeof request?.body === 'string' ? request.body : JSON.stringify(request?.body ?? {});
   const headers = request?.headers || {};
   const sigRaw = headers['x-preflight-signature'] ?? headers['X-Preflight-Signature'];
   const signatureHeader = Array.isArray(sigRaw) ? sigRaw[0] : sigRaw;
-  const secret = process.env.PREFLIGHT_WEBHOOK_SECRET || '';
+  const secret = (process.env.PREFLIGHT_WEBHOOK_SECRET || '').trim();
 
-  if (secret && !verifyWebhookSignature(rawBody, signatureHeader, secret)) {
+  // Fail closed: reject every request if the webhook secret is missing or invalid
+  if (!secret) {
+    return {
+      statusCode: 500,
+      headers: { 'Content-Type': ['application/json'] },
+      body: JSON.stringify({ error: 'PREFLIGHT_WEBHOOK_SECRET is not configured' }),
+    };
+  }
+
+  if (!verifyWebhookSignature(rawBody, signatureHeader, secret)) {
     return {
       statusCode: 401,
       headers: { 'Content-Type': ['application/json'] },
@@ -118,7 +134,7 @@ export async function webTriggerHandler(request: {
     };
   }
 
-  const result = await processPipeReport(payload, sharedForgeStore, sharedForgeJira);
+  const result = await processPipeReport(payload, store, jira);
   return {
     statusCode: 200,
     headers: { 'Content-Type': ['application/json'] },
@@ -126,8 +142,18 @@ export async function webTriggerHandler(request: {
   };
 }
 
-// 3. Bitbucket Custom Merge Check (on-code-pushed, fail-closed)
-export async function mergeCheckHandler(event: any) {
+export async function webTriggerHandler(request: {
+  body?: string;
+  headers?: Record<string, string | string[]>;
+}) {
+  return await handleWebTrigger(request, sharedForgeStore, sharedForgeJira);
+}
+
+// 3. Bitbucket Custom Merge Check (on-code-pushed & on-merge, fail-closed)
+export async function handleMergeCheck(
+  event: any,
+  store: VerifiedLoopStore = sharedForgeStore
+) {
   const workspace = event?.workspace?.slug || event?.workspace?.uuid || '';
   const repoSlug = event?.repository?.slug || event?.repository?.name || '';
   const prId = String(event?.pullrequest?.id || '');
@@ -137,12 +163,16 @@ export async function mergeCheckHandler(event: any) {
     '';
 
   const prKey = buildPrKey(workspace, repoSlug, prId);
-  const verdict = await evaluateMergeCheck(prKey, latestCommit, sharedForgeStore);
+  const verdict = await evaluateMergeCheck(prKey, latestCommit, store);
 
   return {
     success: verdict.pass,
     message: verdict.message,
   };
+}
+
+export async function mergeCheckHandler(event: any) {
+  return await handleMergeCheck(event, sharedForgeStore);
 }
 
 // 4. Rovo Agent & MCP Action Handlers

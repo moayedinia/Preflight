@@ -163,8 +163,8 @@ def scan_repository_red_tier(repo_dir: str) -> List[Dict[str, Any]]:
     return findings
 
 
-def run_repo_tests(repo_dir: str, custom_cmd: Optional[str] = None) -> Tuple[bool, str]:
-    """Run repository tests inside Bitbucket Pipelines and return (passed, summary)."""
+def run_repo_tests(repo_dir: str, custom_cmd: Optional[str] = None) -> Tuple[bool, str, str]:
+    """Run repository tests inside Bitbucket Pipelines and return (passed, test_status, summary)."""
     cmd = (custom_cmd or "").strip()
     root = Path(repo_dir)
 
@@ -174,7 +174,7 @@ def run_repo_tests(repo_dir: str, custom_cmd: Optional[str] = None) -> Tuple[boo
         elif (root / "package.json").exists():
             cmd = "npm test"
         else:
-            return True, "No test suite detected; skipped test execution."
+            return True, "not_tested", "No test suite detected (not tested)."
 
     try:
         proc = subprocess.run(
@@ -187,23 +187,26 @@ def run_repo_tests(repo_dir: str, custom_cmd: Optional[str] = None) -> Tuple[boo
         )
         output = (proc.stdout + "\n" + proc.stderr).strip()
         summary = output[-800:] if len(output) > 800 else output
-        return proc.returncode == 0, summary or f"Command exited with code {proc.returncode}"
+        status = "passed" if proc.returncode == 0 else "failed"
+        return proc.returncode == 0, status, summary or f"Command exited with code {proc.returncode}"
     except Exception as exc:
-        return False, f"Test execution error: {exc}"
+        return False, "failed", f"Test execution error: {exc}"
 
 
 def build_code_insights_payload(
     findings: List[Dict[str, Any]],
     tests_passed: bool,
     commit_hash: str,
+    test_status: str = "passed",
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     """Build Bitbucket Code Insights report and line annotation payloads."""
     blocker_count = len(findings)
-    passed = blocker_count == 0 and tests_passed
+    passed = blocker_count == 0 and test_status != "failed" and tests_passed
     result_str = "PASSED" if passed else "FAILED"
+    test_label = "NOT TESTED" if test_status == "not_tested" else ("PASSED" if tests_passed else "FAILED")
     details = (
         f"{blocker_count} Red blocker(s) detected on commit {commit_hash[:8]}. "
-        f"Repository tests: {'PASSED' if tests_passed else 'FAILED'}."
+        f"Repository tests: {test_label}."
     )
 
     report = {
@@ -214,7 +217,7 @@ def build_code_insights_payload(
         "result": result_str,
         "data": [
             {"title": "Red Blockers", "type": "NUMBER", "value": blocker_count},
-            {"title": "Repo Tests", "type": "TEXT", "value": "PASSED" if tests_passed else "FAILED"},
+            {"title": "Repo Tests", "type": "TEXT", "value": test_label},
             {"title": "Commit", "type": "TEXT", "value": commit_hash[:8]},
         ],
     }
@@ -320,11 +323,11 @@ def main() -> int:
 
     print(f"[preflight-pipe] Scanning repository {repo_dir} (commit={commit_hash[:8] or 'local'}, PR={pr_id or 'none'})...")
     findings = scan_repository_red_tier(repo_dir)
-    tests_passed, test_summary = run_repo_tests(repo_dir, test_cmd)
+    tests_passed, test_status, test_summary = run_repo_tests(repo_dir, test_cmd)
 
-    print(f"[preflight-pipe] Found {len(findings)} Red blocker(s). Repo tests passed: {tests_passed}")
+    print(f"[preflight-pipe] Found {len(findings)} Red blocker(s). Repo tests: {test_status}")
 
-    report, annotations = build_code_insights_payload(findings, tests_passed, commit_hash or "00000000")
+    report, annotations = build_code_insights_payload(findings, tests_passed, commit_hash or "00000000", test_status=test_status)
     if workspace and repo_slug and commit_hash:
         post_code_insights(workspace, repo_slug, commit_hash, report, annotations)
 
@@ -337,6 +340,7 @@ def main() -> int:
         "project_key": project_key,
         "fix_version": fix_version,
         "tests_passed": tests_passed,
+        "test_status": test_status,
         "test_summary": test_summary,
         "findings": findings,
     }

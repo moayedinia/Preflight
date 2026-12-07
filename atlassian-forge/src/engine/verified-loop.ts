@@ -1,8 +1,8 @@
 /**
  * Preflight Verified Fix Loop Engine
  *
- * Implements the 5-state blocker lifecycle:
- *   Detected -> Fix pushed -> Tested -> Verified | Failed
+ * Implements the 3-state blocker lifecycle:
+ *   Detected -> Verified | Failed
  *
  * Enforces fail-closed Bitbucket merge checks and fingerprint-based verification
  * so Jira tickets only close when a subsequent Pipelines run proves the fix worked
@@ -11,7 +11,8 @@
 
 import crypto from 'node:crypto';
 
-export type LoopState = 'Detected' | 'Fix pushed' | 'Tested' | 'Verified' | 'Failed';
+export type LoopState = 'Detected' | 'Verified' | 'Failed';
+export type TestStatus = 'passed' | 'failed' | 'not_tested';
 
 export interface PipeFinding {
   defect_id: string;
@@ -35,6 +36,7 @@ export interface PipeReportPayload {
   project_key?: string;
   fix_version?: string;
   tests_passed: boolean;
+  test_status?: TestStatus;
   test_summary?: string;
   findings: PipeFinding[];
 }
@@ -73,6 +75,7 @@ export interface PrScanRecord {
   fixVersion?: string;
   latestCommitHash: string;
   testsPassed: boolean;
+  testStatus: TestStatus;
   testSummary?: string;
   openBlockers: PipeFinding[];
   openBlockerCount: number;
@@ -183,7 +186,14 @@ export async function processPipeReport(
   const projectKey = report.project_key || 'SHOP';
   const prUrl = `https://bitbucket.org/${report.workspace}/${report.repo_slug}/pull-requests/${report.pr_id}`;
   const currentFingerprints = new Set(report.findings.map((f) => f.fingerprint));
-  const filesWithFindings = new Set(report.findings.map((f) => f.file));
+  const previousOpenFingerprints = new Set((existingPr?.openBlockers ?? []).map((b) => b.fingerprint));
+  // Only blockers newly introduced in THIS run should fail a fixed issue in the same file
+  const filesWithNewBlockers = new Set(
+    report.findings.filter((f) => !previousOpenFingerprints.has(f.fingerprint)).map((f) => f.file)
+  );
+
+  const testStatus: TestStatus = report.test_status ?? (report.tests_passed ? 'passed' : 'failed');
+  const testsFailed = testStatus === 'failed' || !report.tests_passed;
 
   const createdIssues: string[] = [];
   const verifiedIssues: string[] = [];
@@ -208,15 +218,16 @@ export async function processPipeReport(
     if (currentFingerprints.has(issue.fingerprint)) {
       nextState = 'Failed';
       reason = `Finding [${issue.defectId}] is still present in ${issue.file} on commit ${report.commit_hash.slice(0, 8)}.`;
-    } else if (filesWithFindings.has(issue.file)) {
+    } else if (filesWithNewBlockers.has(issue.file)) {
       nextState = 'Failed';
       reason = `Failed: new blocker in the same file (${issue.file}) on commit ${report.commit_hash.slice(0, 8)}.`;
-    } else if (!report.tests_passed) {
+    } else if (testsFailed) {
       nextState = 'Failed';
       reason = `Failed: repository tests did not pass on commit ${report.commit_hash.slice(0, 8)}.`;
     } else {
       nextState = 'Verified';
-      reason = `Verified fixed on commit ${report.commit_hash.slice(0, 8)}: fingerprint ${issue.fingerprint} removed and repository tests passed.`;
+      const testNote = testStatus === 'not_tested' ? 'repository has no automated tests (not tested)' : 'repository tests passed';
+      reason = `Verified fixed on commit ${report.commit_hash.slice(0, 8)}: fingerprint ${issue.fingerprint} removed and ${testNote}.`;
       issue.verifiedCommit = report.commit_hash;
     }
 
@@ -308,7 +319,8 @@ export async function processPipeReport(
     prId: report.pr_id,
     fixVersion: report.fix_version ?? existingPr?.fixVersion,
     latestCommitHash: report.commit_hash,
-    testsPassed: report.tests_passed,
+    testsPassed: !testsFailed,
+    testStatus,
     testSummary: report.test_summary,
     openBlockers: report.findings,
     openBlockerCount: report.findings.length,
@@ -358,7 +370,7 @@ export async function evaluateMergeCheck(
     };
   }
 
-  if (!record.testsPassed) {
+  if (record.testStatus === 'failed' || !record.testsPassed) {
     return {
       pass: false,
       status: 'BLOCKED',
@@ -366,10 +378,11 @@ export async function evaluateMergeCheck(
     };
   }
 
+  const testNote = record.testStatus === 'not_tested' ? 'no test suite detected (not tested)' : 'tests passed';
   return {
     pass: true,
     status: 'PASSED',
-    message: `Preflight: All blockers verified fixed and tests passed on commit ${latestCommitHash.slice(0, 8)}.`,
+    message: `Preflight: All blockers verified fixed (${testNote}) on commit ${latestCommitHash.slice(0, 8)}.`,
   };
 }
 

@@ -1,10 +1,10 @@
 name: Preflight Verified Fix Loop
 image: preflightdev/bitbucket-pipe:1.0.0
-description: Scans PR changes for P0 Red blockers, runs repository tests, posts Code Insights annotations, and reports fingerprinted results to the Preflight Forge app.
-repository: https://github.com/mohamadreza1368/Vultr_Hackathon
+description: Scans PR changes for P0 Red blockers, runs repository tests (place after your dependency install step), posts Code Insights annotations, and reports fingerprinted results to the Preflight Forge app.
+repository: https://github.com/mohamadreza1368/priflight
 maintainer:
   name: Preflight Team
-  website: https://github.com/mohamadreza1368/Vultr_Hackathon
+  website: https://github.com/mohamadreza1368/priflight
 tags:
   - security
   - code-quality

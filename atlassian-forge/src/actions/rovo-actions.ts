@@ -55,18 +55,40 @@ export async function assessReleaseActionHandler(payload: {
 
 /**
  * Action 2: scan_pr
- * Scans a Bitbucket pull request diff for AI-generated code and canonical defects.
+ * Scans a Bitbucket pull request diff (either supplied or fetched from Bitbucket Cloud)
+ * without any hardcoded sample diffs.
  */
 export async function scanPrActionHandler(payload: {
   pullRequestId: string;
   repositorySlug?: string;
+  workspace?: string;
   diffText?: string;
 }) {
-  const prId = payload.pullRequestId || "PR-1";
-  const diff = payload.diffText || `diff --git a/app.py b/app.py
-+ query = f"SELECT * FROM secrets WHERE id={user_input}"
-+ fetch('/charge')
-`;
+  const prId = payload.pullRequestId || '';
+  let diff = (payload.diffText || '').trim();
+
+  if (!diff && payload.workspace && payload.repositorySlug && prId) {
+    try {
+      const apiMod = await import('@forge/api');
+      const resp = await apiMod.default.asApp().requestBitbucket(
+        apiMod.route`/2.0/repositories/${payload.workspace}/${payload.repositorySlug}/pullrequests/${prId}/diff`
+      );
+      if (resp.ok) {
+        diff = await resp.text();
+      }
+    } catch {
+      // Handled below if diff remains empty
+    }
+  }
+
+  if (!diff) {
+    return {
+      success: false,
+      pullRequestId: prId,
+      repository: payload.repositorySlug || '',
+      message: 'No pull request diff available. Provide diffText or valid Bitbucket workspace/repositorySlug/pullRequestId.',
+    };
+  }
 
   const findings = scanDiffForDefects(diff, `PR #${prId}`);
   const score = calculateReadinessScore(findings);
