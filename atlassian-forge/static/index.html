@@ -441,14 +441,12 @@
   <div class="card" style="margin-top: 16px;" id="verified-loop-card">
     <div class="card-title">
       <span>Verified Fix Loop &middot; Blocker Lifecycle</span>
-      <span id="loop-issue-badge" style="font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--ds-blue-light); color: var(--ds-blue-bold); font-weight: 700;">5-State Gate</span>
+      <span id="loop-issue-badge" style="font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--ds-blue-light); color: var(--ds-blue-bold); font-weight: 700;">3-State Gate</span>
     </div>
     <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;" id="loop-stepper">
       <span class="tag-passed" style="background: var(--ds-blue-light); color: var(--ds-blue-bold);">1. Detected</span>
-      <span class="tag-passed" style="background: var(--ds-surface-overlay); color: var(--ds-text-subtle);">2. Fix pushed</span>
-      <span class="tag-passed" style="background: var(--ds-surface-overlay); color: var(--ds-text-subtle);">3. Tested</span>
-      <span class="tag-passed" style="background: var(--ds-green-light); color: var(--ds-green-bold);">4. Verified</span>
-      <span class="tag-failed">5. Failed</span>
+      <span class="tag-passed" style="background: var(--ds-green-light); color: var(--ds-green-bold);">2. Verified</span>
+      <span class="tag-failed">3. Failed</span>
     </div>
     <div id="loop-status-summary" style="font-size: 13px; color: var(--ds-text);">
       Tickets close only when a subsequent Bitbucket Pipelines run proves the fingerprint is gone and tests pass.

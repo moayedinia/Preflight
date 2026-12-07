@@ -34,18 +34,19 @@ class TestJudgeAccount(unittest.TestCase):
 
     def test_judge_account_seed_and_login_applies_openrouter_defaults(self):
         from unittest.mock import patch
-        created = auth.ensure_judge_account()
-        self.assertEqual(created["username"], "judge")
-
-        # Idempotent second call
-        second = auth.ensure_judge_account()
-        self.assertEqual(second["username"], "judge")
-
         client = TestClient(app)
-        with patch.object(auth, "JUDGE_LLM_API_KEY", "test-openrouter-key-for-unit-test"):
+        with patch.object(auth, "JUDGE_PASSWORD", "TestOnlyStrongPass!2026"), \
+             patch.object(auth, "JUDGE_LLM_API_KEY", "test-openrouter-key-for-unit-test"):
+            created = auth.ensure_judge_account()
+            self.assertEqual(created["username"], "judge")
+
+            # Idempotent second call
+            second = auth.ensure_judge_account()
+            self.assertEqual(second["username"], "judge")
+
             res = client.post(
                 "/api/v1/auth/login",
-                json={"username": "judge", "password": auth.JUDGE_PASSWORD},
+                json={"username": "judge", "password": "TestOnlyStrongPass!2026"},
             )
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["user"]["username"], "judge")

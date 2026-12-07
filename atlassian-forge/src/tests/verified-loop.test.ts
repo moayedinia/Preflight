@@ -14,7 +14,7 @@ import {
   type LoopState,
   type PipeFinding,
 } from '../engine/verified-loop.js';
-import { mergeCheckHandler, webTriggerHandler } from '../index.js';
+import { mergeCheckHandler, handleMergeCheck, handleWebTrigger } from '../index.js';
 
 class MockJiraAdapter implements JiraClientAdapter {
   private counter = 30;
@@ -211,17 +211,95 @@ describe('Preflight Verified Fix Loop (Integration Strategy)', () => {
     assert.ok(scope.notChecked.some((s) => s.includes('Runtime behaviour')));
   });
 
-  it('validates Forge webTriggerHandler and mergeCheckHandler end-to-end', async () => {
+  it('does not fail a fixed issue when an older pre-existing blocker sits in the same file', async () => {
+    const store = new InMemoryVerifiedLoopStore();
+    const jira = new MockJiraAdapter();
+
+    const oldBlocker1: PipeFinding = {
+      defect_id: 'RED-01',
+      rule: 'Leaked API keys',
+      file: 'routes.py',
+      line: 3,
+      snippet: 'STRIPE_KEY = "sk_live_old123"',
+      fingerprint: 'fp_old_1',
+      explanation: 'Hardcoded key',
+      repair_prompt: 'Use env var',
+    };
+    const oldBlocker2: PipeFinding = {
+      defect_id: 'RED-02',
+      rule: 'Unprotected admin route',
+      file: 'routes.py',
+      line: 10,
+      snippet: '@app.post("/admin/refund")',
+      fingerprint: 'fp_old_2',
+      explanation: 'Missing auth',
+      repair_prompt: 'Add auth',
+    };
+
+    await processPipeReport(
+      {
+        workspace: 'ws',
+        repo_slug: 'repo',
+        commit_hash: 'c1',
+        pr_id: '9',
+        project_key: 'SHOP',
+        tests_passed: true,
+        test_status: 'not_tested',
+        findings: [oldBlocker1, oldBlocker2],
+      },
+      store,
+      jira
+    );
+
+    // Fix oldBlocker1 in routes.py while oldBlocker2 (older) still remains in routes.py
+    const res2 = await processPipeReport(
+      {
+        workspace: 'ws',
+        repo_slug: 'repo',
+        commit_hash: 'c2',
+        pr_id: '9',
+        project_key: 'SHOP',
+        tests_passed: true,
+        test_status: 'not_tested',
+        findings: [oldBlocker2],
+      },
+      store,
+      jira
+    );
+
+    assert.deepEqual(res2.verifiedIssues, ['SHOP-31']);
+    const shop31 = await store.getIssueRecord('SHOP-31');
+    assert.equal(shop31?.state, 'Verified');
+    assert.match(shop31?.stateReason || '', /not tested/i);
+  });
+
+  it('validates Forge handleWebTrigger (fail-closed secret) and handleMergeCheck end-to-end', async () => {
+    const store = new InMemoryVerifiedLoopStore();
+    const jira = new MockJiraAdapter();
+
+    // 0. Reject when PREFLIGHT_WEBHOOK_SECRET is missing
+    delete process.env.PREFLIGHT_WEBHOOK_SECRET;
+    const missingSecretRes = await handleWebTrigger(
+      { body: JSON.stringify({ commit_hash: 'c0' }), headers: {} },
+      store,
+      jira
+    );
+    assert.equal(missingSecretRes.statusCode, 500);
+
     process.env.PREFLIGHT_WEBHOOK_SECRET = 'forge-test-secret';
 
     // 1. Reject invalid signature
-    const badRes = await webTriggerHandler({
-      body: JSON.stringify({ commit_hash: 'c1' }),
-      headers: { 'x-preflight-signature': 'sha256=invalid' },
-    });
+    const badRes = await handleWebTrigger(
+      {
+        body: JSON.stringify({ commit_hash: 'c1' }),
+        headers: { 'x-preflight-signature': 'sha256=invalid' },
+      },
+      store,
+      jira
+    );
     assert.equal(badRes.statusCode, 401);
 
-    // 2. Accept valid signed report with 1 blocker -> mergeCheckHandler blocks
+    // 2. Accept valid signed report with 1 blocker -> handleMergeCheck blocks
     const body1 = JSON.stringify({
       workspace: 'priflight-ws',
       repo_slug: 'shop-api',
@@ -230,6 +308,7 @@ describe('Preflight Verified Fix Loop (Integration Strategy)', () => {
       project_key: 'SHOP',
       fix_version: '2.4',
       tests_passed: true,
+      test_status: 'passed',
       findings: [
         {
           defect_id: 'RED-01',
@@ -244,20 +323,24 @@ describe('Preflight Verified Fix Loop (Integration Strategy)', () => {
       ],
     });
     const sig1 = 'sha256=' + crypto.createHmac('sha256', 'forge-test-secret').update(body1).digest('hex');
-    const okRes1 = await webTriggerHandler({
-      body: body1,
-      headers: { 'x-preflight-signature': sig1 },
-    });
+    const okRes1 = await handleWebTrigger(
+      { body: body1, headers: { 'x-preflight-signature': sig1 } },
+      store,
+      jira
+    );
     assert.equal(okRes1.statusCode, 200);
 
-    const mergeBlocked = await mergeCheckHandler({
-      workspace: { slug: 'priflight-ws' },
-      repository: { slug: 'shop-api' },
-      pullrequest: { id: 7, source: { commit: { hash: 'c1000001' } } },
-    });
+    const mergeBlocked = await handleMergeCheck(
+      {
+        workspace: { slug: 'priflight-ws' },
+        repository: { slug: 'shop-api' },
+        pullrequest: { id: 7, source: { commit: { hash: 'c1000001' } } },
+      },
+      store
+    );
     assert.equal(mergeBlocked.success, false);
 
-    // 3. Clean commit -> mergeCheckHandler passes
+    // 3. Clean commit -> handleMergeCheck passes
     const body2 = JSON.stringify({
       workspace: 'priflight-ws',
       repo_slug: 'shop-api',
@@ -266,20 +349,25 @@ describe('Preflight Verified Fix Loop (Integration Strategy)', () => {
       project_key: 'SHOP',
       fix_version: '2.4',
       tests_passed: true,
+      test_status: 'passed',
       findings: [],
     });
     const sig2 = 'sha256=' + crypto.createHmac('sha256', 'forge-test-secret').update(body2).digest('hex');
-    const okRes2 = await webTriggerHandler({
-      body: body2,
-      headers: { 'x-preflight-signature': sig2 },
-    });
+    const okRes2 = await handleWebTrigger(
+      { body: body2, headers: { 'x-preflight-signature': sig2 } },
+      store,
+      jira
+    );
     assert.equal(okRes2.statusCode, 200);
 
-    const mergePassed = await mergeCheckHandler({
-      workspace: { slug: 'priflight-ws' },
-      repository: { slug: 'shop-api' },
-      pullrequest: { id: 7, source: { commit: { hash: 'c1000002' } } },
-    });
+    const mergePassed = await handleMergeCheck(
+      {
+        workspace: { slug: 'priflight-ws' },
+        repository: { slug: 'shop-api' },
+        pullrequest: { id: 7, source: { commit: { hash: 'c1000002' } } },
+      },
+      store
+    );
     assert.equal(mergePassed.success, true);
 
     delete process.env.PREFLIGHT_WEBHOOK_SECRET;

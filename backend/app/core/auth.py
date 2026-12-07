@@ -467,7 +467,7 @@ def reset_password_with_token(token: str, new_password: str, confirm_password: s
 # Built-in Judge Account & Pre-configured OpenRouter LLM Defaults
 # --------------------------------------------------------------------------- #
 JUDGE_USERNAME = "judge"
-JUDGE_PASSWORD = os.getenv("JUDGE_PASSWORD", "Judge@2026!Preflight")
+JUDGE_PASSWORD = os.getenv("JUDGE_PASSWORD", "").strip()
 JUDGE_LLM_API_KEY = (
     os.getenv("JUDGE_LLM_API_KEY")
     or os.getenv("CUSTOM_API_KEY")
@@ -479,7 +479,9 @@ JUDGE_LLM_BASE_URL = os.getenv("JUDGE_LLM_BASE_URL", "https://openrouter.ai/api/
 
 
 def ensure_judge_account() -> Optional[Dict]:
-    """Ensures the built-in 'judge' account exists in SQLite for hackathon judges."""
+    """Ensures the built-in 'judge' account exists in SQLite when JUDGE_PASSWORD is configured."""
+    if not JUDGE_PASSWORD:
+        return None
     existing = get_user_by_username(JUDGE_USERNAME)
     if existing:
         return {"id": existing["id"], "username": existing["username"]}

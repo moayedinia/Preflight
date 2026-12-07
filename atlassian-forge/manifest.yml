@@ -1,8 +1,8 @@
 modules:
-  jira:releasePage:
-    - key: preflight-release-check-panel
-      title: Preflight Release Check & Setup
-      description: Enforces Verified Fix Loop release gates and provides Pipelines setup snippets
+  jira:projectPage:
+    - key: preflight-project-check-panel
+      title: Preflight Verified Fix Loop
+      description: Enforces Verified Fix Loop release gates and provides Bitbucket Pipelines setup
       resource: main-ui
       resolver:
         function: release-panel-resolver
@@ -22,6 +22,7 @@ modules:
       function: merge-check-fn
       triggers:
         - on-code-pushed
+        - on-merge
 
   webtrigger:
     - key: preflight-pipe-intake
@@ -31,7 +32,7 @@ modules:
     - key: preflight-rovo-guardian
       name: Preflight AI Code & Release Guardian
       description: Answers release readiness, issue verification, and scan scope questions from the Verified Fix Loop store.
-      systemPrompt: |
+      prompt: |
         You are Preflight AI Code & Release Guardian.
         You read directly from the Verified Fix Loop store populated by Bitbucket Pipelines.
         When asked "Can we ship X?", use assess_release to check if all blockers are Verified fixed.
@@ -45,93 +46,47 @@ modules:
   rovo:mcp:
     - key: preflight-atlassian-mcp
       name: Preflight MCP Toolset
-      description: Exposes Preflight PR scan, issue verification, and release check actions over Model Context Protocol.
-      actions:
+      description: Exposes Preflight issue verification and release check tools over Model Context Protocol.
+      tools:
         - assess-release-action
         - verify-issue-action
         - explain-unchecked-scope-action
-        - scan-pr-action
-        - explain-rule-action
-        - get-repair-prompt-action
 
   action:
     - key: assess-release-action
       function: assess-release-fn
       name: assess_release
+      actionVerb: GET
       description: Checks if a Fix Version can ship based on Verified Fix Loop blocker records and release rules.
-      parameters:
-        properties:
-          versionId:
-            type: string
-            description: The Jira Fix Version ID or name to audit (e.g. 2.4)
-          projectKey:
-            type: string
-            description: The Jira Project Key (e.g. SHOP)
-        required:
-          - versionId
+      inputs:
+        versionId:
+          title: Fix Version
+          type: string
+          required: true
+          description: The Jira Fix Version ID or name to audit (e.g. 2.4)
+        projectKey:
+          title: Project Key
+          type: string
+          required: false
+          description: The Jira Project Key (e.g. SHOP)
 
     - key: verify-issue-action
       function: verify-issue-fn
       name: verify_issue
+      actionVerb: GET
       description: Checks whether a specific Jira blocker ticket is Verified fixed or Failed with commit proof.
-      parameters:
-        properties:
-          issueKey:
-            type: string
-            description: The Jira issue key (e.g. SHOP-32)
-        required:
-          - issueKey
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: The Jira issue key (e.g. SHOP-32)
 
     - key: explain-unchecked-scope-action
       function: explain-unchecked-scope-fn
       name: explain_unchecked_scope
+      actionVerb: GET
       description: Explains what was checked by the Preflight pipe and what was intentionally left out (e.g. runtime behaviour).
-
-    - key: scan-pr-action
-      function: scan-pr-fn
-      name: scan_pr
-      description: Scans a Bitbucket pull request diff for AI-generated code and canonical defects.
-      parameters:
-        properties:
-          pullRequestId:
-            type: string
-            description: The pull request ID or number
-          repositorySlug:
-            type: string
-            description: The Bitbucket repository slug
-          workspace:
-            type: string
-            description: The Bitbucket workspace ID or name
-        required:
-          - pullRequestId
-          - repositorySlug
-
-    - key: explain-rule-action
-      function: explain-rule-fn
-      name: explain_rule_failure
-      description: Returns a plain-English explanation and risk consequence for a failed rule or defect ID.
-      parameters:
-        properties:
-          ruleId:
-            type: string
-            description: The canonical defect or rule ID (e.g. RED-01)
-        required:
-          - ruleId
-
-    - key: get-repair-prompt-action
-      function: get-repair-prompt-fn
-      name: get_repair_prompt
-      description: Generates a copy-pasteable precision fix prompt tailored for Claude Code or Cursor.
-      parameters:
-        properties:
-          defectId:
-            type: string
-            description: The canonical defect ID (e.g. RED-01)
-          fileSnippet:
-            type: string
-            description: The offending code snippet from the diff
-        required:
-          - defectId
 
   function:
     - key: release-panel-resolver
@@ -146,12 +101,6 @@ modules:
       handler: index.verifyIssueAction
     - key: explain-unchecked-scope-fn
       handler: index.explainUncheckedScopeAction
-    - key: scan-pr-fn
-      handler: index.scanPrAction
-    - key: explain-rule-fn
-      handler: index.explainRuleAction
-    - key: get-repair-prompt-fn
-      handler: index.getRepairPromptAction
 
 resources:
   - key: main-ui
@@ -170,8 +119,3 @@ permissions:
     - read:pullrequest:bitbucket
     - read:repository:bitbucket
     - storage:app
-  external:
-    fetch:
-      backend:
-        - "https://*.openai.com"
-        - "https://*.preflight.dev"
