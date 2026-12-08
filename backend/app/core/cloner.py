@@ -5,7 +5,7 @@ import zipfile
 import subprocess
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Dict, Any, List
 from fastapi import HTTPException
 from urllib.parse import urlparse, urlunparse
 
@@ -228,3 +228,179 @@ def extract_safe_zip(zip_path: Path, repo_name: str) -> Path:
 
     verify_repo_limits(target_dir)
     return target_dir
+
+
+def _strip_url_credentials(url: str) -> str:
+    """Removes embedded username/token from an HTTPS Git URL before returning to clients."""
+    raw = (url or "").strip()
+    if raw.startswith("https://") or raw.startswith("http://"):
+        parsed = urlparse(raw)
+        if parsed.username or parsed.password:
+            netloc = parsed.hostname or ""
+            if parsed.port:
+                netloc += f":{parsed.port}"
+            return urlunparse((parsed.scheme, netloc, parsed.path, parsed.params, parsed.query, parsed.fragment))
+    return raw
+
+
+def _run_git(repo_dir: Path, args: List[str], timeout: int = 60, mask_secret: Optional[str] = None) -> subprocess.CompletedProcess:
+    """Runs a git subprocess safely without shell=True and masks secrets on failure."""
+    cmd = ["git", "-c", "core.quotepath=false"] + args
+    try:
+        return subprocess.run(
+            cmd,
+            cwd=str(repo_dir),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=True,
+        )
+    except subprocess.CalledProcessError as e:
+        err = (e.stderr or e.stdout or "git command failed").strip()
+        if mask_secret:
+            err = err.replace(mask_secret, "***")
+        raise RuntimeError(err) from e
+
+
+def get_git_repo_status(repo_dir: Path) -> Dict[str, Any]:
+    """Returns git status, current branch, sanitized origin URL, and changed files for a workspace."""
+    if not repo_dir.exists() or not (repo_dir / ".git").exists():
+        return {
+            "is_git_repo": False,
+            "remote_url": "",
+            "branch": "main",
+            "changed_files": [],
+            "changed_count": 0,
+            "has_changes": False,
+        }
+
+    branch = "main"
+    try:
+        br_proc = _run_git(repo_dir, ["rev-parse", "--abbrev-ref", "HEAD"])
+        branch = br_proc.stdout.strip() or "main"
+    except RuntimeError:
+        pass
+
+    remote_url = ""
+    try:
+        rm_proc = _run_git(repo_dir, ["remote", "get-url", "origin"])
+        remote_url = _strip_url_credentials(rm_proc.stdout.strip())
+    except RuntimeError:
+        pass
+
+    changed_files: List[Dict[str, str]] = []
+    try:
+        st_proc = _run_git(repo_dir, ["status", "--porcelain"])
+        for line in st_proc.stdout.splitlines():
+            if len(line) >= 4:
+                code = line[:2].strip() or "M"
+                file_path = line[3:].strip()
+                changed_files.append({"status": code, "path": file_path})
+    except RuntimeError:
+        pass
+
+    return {
+        "is_git_repo": True,
+        "remote_url": remote_url,
+        "branch": branch,
+        "changed_files": changed_files,
+        "changed_count": len(changed_files),
+        "has_changes": len(changed_files) > 0,
+    }
+
+
+def push_git_repo(
+    repo_dir: Path,
+    commit_message: str = "fix: apply Preflight automated fixes",
+    branch: Optional[str] = None,
+    token: Optional[str] = None,
+    remote_url: Optional[str] = None,
+    author_name: Optional[str] = None,
+    author_email: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Stages, commits (if changes exist), and pushes a cloned repository back to GitHub/Git remote.
+    Never writes the PAT token to .git/config on disk.
+    """
+    if not repo_dir.exists():
+        raise HTTPException(status_code=404, detail="Repository workspace not found.")
+
+    clean_token = (token or "").strip() or None
+    is_git = (repo_dir / ".git").exists()
+
+    if not is_git:
+        if not remote_url:
+            raise HTTPException(
+                status_code=400,
+                detail="This workspace was not cloned from Git. Provide a GitHub repository URL to initialize and push.",
+            )
+        _run_git(repo_dir, ["init"])
+        clean_remote = sanitize_git_url(remote_url)
+        _run_git(repo_dir, ["remote", "add", "origin", clean_remote])
+
+    target_remote = (remote_url or "").strip()
+    if not target_remote:
+        try:
+            target_remote = _run_git(repo_dir, ["remote", "get-url", "origin"]).stdout.strip()
+        except RuntimeError:
+            raise HTTPException(status_code=400, detail="No Git 'origin' remote configured. Provide a GitHub URL.")
+
+    push_url = sanitize_git_url(target_remote, token=clean_token)
+    display_remote = _strip_url_credentials(target_remote)
+
+    target_branch = re.sub(r"[^a-zA-Z0-9_\-\./]", "", (branch or "").strip())
+    if not target_branch:
+        try:
+            target_branch = _run_git(repo_dir, ["rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
+        except RuntimeError:
+            target_branch = "main"
+    if target_branch == "HEAD" or not target_branch:
+        target_branch = "main"
+
+    _run_git(repo_dir, ["add", "-A"])
+
+    has_staged = False
+    try:
+        _run_git(repo_dir, ["diff", "--cached", "--quiet"])
+    except RuntimeError:
+        has_staged = True
+
+    committed = False
+    if has_staged:
+        msg = (commit_message or "fix: apply Preflight automated fixes").strip()[:300]
+        name = (author_name or "Preflight Bot").strip()
+        email = (author_email or "preflight-bot@users.noreply.github.com").strip()
+        try:
+            _run_git(repo_dir, ["-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "-m", msg])
+            committed = True
+        except RuntimeError as exc:
+            raise HTTPException(status_code=500, detail=f"Git commit failed: {exc}")
+
+    try:
+        _run_git(repo_dir, ["push", push_url, f"HEAD:{target_branch}"], timeout=120, mask_secret=clean_token)
+    except RuntimeError as exc:
+        err_str = str(exc)
+        if any(m in err_str.lower() for m in ("authentication failed", "could not read username", "permission to", "403")):
+            raise HTTPException(
+                status_code=401,
+                detail=f"GitHub authentication failed while pushing to {display_remote}. Please provide a valid GitHub Personal Access Token (PAT) with 'repo' scope.",
+            )
+        raise HTTPException(status_code=500, detail=f"Git push failed: {err_str}")
+
+    commit_hash = ""
+    try:
+        commit_hash = _run_git(repo_dir, ["rev-parse", "--short", "HEAD"]).stdout.strip()
+    except RuntimeError:
+        pass
+
+    return {
+        "status": "success",
+        "branch": target_branch,
+        "remote_url": display_remote,
+        "committed": committed,
+        "commit_hash": commit_hash,
+        "message": f"Successfully pushed to {display_remote} ({target_branch}).",
+    }
