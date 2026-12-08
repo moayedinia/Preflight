@@ -338,6 +338,12 @@
         <span class="hidden sm:inline">Download Project</span>
       </button>
 
+      <!-- Push to GitHub Button -->
+      <button onclick="openGithubPushModal()" id="topbar-github-push-btn" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 border border-slate-700 hover:border-emerald-500/50 text-slate-200 hover:text-white rounded-lg text-xs font-medium transition-all shadow-md flex items-center gap-1.5 shrink-0" title="Commit and push fixed files to GitHub">
+        <i data-lucide="git-branch" class="w-3.5 h-3.5 text-emerald-400"></i>
+        <span class="hidden sm:inline">Push to GitHub</span>
+      </button>
+
       <!-- Settings Button -->
       <button onclick="openModal('modal-settings')" title="AI & API Settings" class="p-1.5 border border-slate-800 hover:border-slate-700 text-slate-400 hover:text-slate-200 rounded-lg hover:bg-slate-800/60 transition-all shrink-0">
         <i data-lucide="settings" class="w-4 h-4"></i>
@@ -434,6 +440,10 @@
               <button onclick="downloadCurrentProjectZip()" id="btn-audit-download-zip" class="h-9 px-3 border border-slate-800 hover:border-slate-700 bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-semibold transition-all inline-flex items-center justify-center gap-1.5 shadow-sm" title="Download the full codebase as a ZIP archive">
                 <i data-lucide="download" class="w-3.5 h-3.5 text-cyan-400"></i>
                 <span class="hidden sm:inline">Download ZIP</span>
+              </button>
+              <button onclick="openGithubPushModal()" id="btn-audit-github-push" class="h-9 px-3 border border-slate-800 hover:border-emerald-500/50 bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-semibold transition-all inline-flex items-center justify-center gap-1.5 shadow-sm" title="Commit and push changes to GitHub">
+                <i data-lucide="git-branch" class="w-3.5 h-3.5 text-emerald-400"></i>
+                <span class="hidden sm:inline">Push to GitHub</span>
               </button>
               <button onclick="reindexCurrentRepo()" title="Re-index current project with active model" class="h-9 px-3 border border-slate-800 hover:border-slate-700 bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-semibold transition-all inline-flex items-center justify-center gap-1.5 shadow-sm">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -953,6 +963,68 @@
         </button>
       </div>
 
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PUSH TO GITHUB ==================== -->
+  <div id="modal-github-push" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <i data-lucide="git-branch" class="w-4 h-4 text-emerald-400"></i>
+          Commit &amp; Push to GitHub
+        </h3>
+        <button onclick="closeModal('modal-github-push')" class="text-slate-400 hover:text-white p-1">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">Repository:</span>
+            <span id="gh-push-repo-name" class="font-bold text-white">--</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-slate-400 shrink-0">Remote Origin:</span>
+            <span id="gh-push-remote-url" class="text-cyan-400 font-mono truncate">--</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">Changed Files:</span>
+            <span id="gh-push-changed-count" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-semibold">Checking...</span>
+          </div>
+          <div id="gh-push-files-list" class="max-h-24 overflow-y-auto pt-1 space-y-1 text-[11px] font-mono text-slate-300 hidden"></div>
+        </div>
+
+        <div id="gh-push-remote-input-wrap" class="space-y-1.5 hidden">
+          <label class="text-[11px] font-semibold text-slate-300 uppercase tracking-wider">GitHub Repository URL</label>
+          <input id="gh-push-remote-input" type="url" placeholder="https://github.com/username/repo.git" class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2 space-y-1.5">
+            <label class="text-[11px] font-semibold text-slate-300 uppercase tracking-wider">Commit Message</label>
+            <input id="gh-push-commit-msg" type="text" value="fix: apply Preflight automated fixes" class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+          </div>
+          <div class="space-y-1.5">
+            <label class="text-[11px] font-semibold text-slate-300 uppercase tracking-wider">Branch</label>
+            <input id="gh-push-branch" type="text" value="main" class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="text-[11px] font-semibold text-slate-300 uppercase tracking-wider">GitHub Personal Access Token (Optional if cloned with token)</label>
+          <input id="gh-push-token" type="password" placeholder="ghp_... or github_pat_... (used once, never saved to disk)" class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+        </div>
+
+        <div id="gh-push-result" class="hidden p-3 rounded-xl text-xs"></div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-800 bg-slate-900/50 flex justify-end gap-2">
+        <button type="button" onclick="closeModal('modal-github-push')" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-medium transition-all">Cancel</button>
+        <button type="button" id="btn-submit-gh-push" onclick="submitGithubPush()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center gap-1.5">
+          <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+          <span>Commit &amp; Push</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -4290,6 +4362,117 @@ Please update the code accordingly. Then come back and run Preflight again to ch
           auditBtn.innerHTML = originalAuditHtml;
         }
         if (window.lucide) lucide.createIcons();
+      }
+    }
+
+    async function openGithubPushModal() {
+      if (!currentRepo) {
+        showToast('Please select or import a repository first.', true);
+        return;
+      }
+      const repoEl = document.getElementById('gh-push-repo-name');
+      const remoteEl = document.getElementById('gh-push-remote-url');
+      const countEl = document.getElementById('gh-push-changed-count');
+      const filesListEl = document.getElementById('gh-push-files-list');
+      const branchEl = document.getElementById('gh-push-branch');
+      const remoteWrap = document.getElementById('gh-push-remote-input-wrap');
+      const resBox = document.getElementById('gh-push-result');
+
+      if (repoEl) repoEl.innerText = currentRepo;
+      if (remoteEl) remoteEl.innerText = 'Loading...';
+      if (countEl) countEl.innerText = 'Checking...';
+      if (filesListEl) { filesListEl.innerHTML = ''; filesListEl.classList.add('hidden'); }
+      if (resBox) resBox.classList.add('hidden');
+      if (remoteWrap) remoteWrap.classList.add('hidden');
+
+      openModal('modal-github-push');
+
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/repos/${encodeURIComponent(currentRepo)}/git/status`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Failed to read git status');
+
+        if (remoteEl) remoteEl.innerText = data.remote_url || 'Not configured (ZIP import)';
+        if (branchEl && data.branch) branchEl.value = data.branch;
+        if (remoteWrap && (!data.is_git_repo || !data.remote_url)) {
+          remoteWrap.classList.remove('hidden');
+        }
+        if (countEl) {
+          countEl.innerText = data.has_changes
+            ? `${data.changed_count} modified file(s)`
+            : 'Working tree clean (0 changes)';
+        }
+        if (filesListEl && data.changed_files && data.changed_files.length > 0) {
+          filesListEl.innerHTML = data.changed_files
+            .map(f => `<div><span class="text-emerald-400 font-bold">[${escapeHtml(f.status)}]</span> ${escapeHtml(f.path)}</div>`)
+            .join('');
+          filesListEl.classList.remove('hidden');
+        }
+      } catch (e) {
+        if (countEl) countEl.innerText = 'Status unavailable';
+        if (resBox) {
+          resBox.className = 'p-3 rounded-xl text-xs bg-red-500/10 border border-red-500/30 text-red-300';
+          resBox.innerText = e.message;
+          resBox.classList.remove('hidden');
+        }
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    async function submitGithubPush() {
+      if (!currentRepo) return;
+      const btn = document.getElementById('btn-submit-gh-push');
+      const resBox = document.getElementById('gh-push-result');
+      const commitMsg = (document.getElementById('gh-push-commit-msg')?.value || '').trim() || 'fix: apply Preflight automated fixes';
+      const branch = (document.getElementById('gh-push-branch')?.value || '').trim();
+      const token = (document.getElementById('gh-push-token')?.value || '').trim();
+      const remoteUrl = (document.getElementById('gh-push-remote-input')?.value || '').trim();
+
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Pushing...';
+        if (window.lucide) lucide.createIcons();
+      }
+      if (resBox) {
+        resBox.className = 'p-3 rounded-xl text-xs bg-slate-800 text-slate-300';
+        resBox.innerText = 'Committing and pushing to GitHub...';
+        resBox.classList.remove('hidden');
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/repos/${encodeURIComponent(currentRepo)}/git/push`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            commit_message: commitMsg,
+            branch: branch || null,
+            auth_token: token || null,
+            remote_url: remoteUrl || null
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.detail || 'Git push failed.');
+        }
+        if (resBox) {
+          resBox.className = 'p-3 rounded-xl text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300';
+          resBox.innerText = `✓ ${data.message}${data.commit_hash ? ' (Commit: ' + data.commit_hash + ')' : ''}`;
+          resBox.classList.remove('hidden');
+        }
+        showToast('Pushed to GitHub successfully!');
+      } catch (e) {
+        if (resBox) {
+          resBox.className = 'p-3 rounded-xl text-xs bg-red-500/10 border border-red-500/30 text-red-300';
+          resBox.innerText = '⚠️ ' + e.message;
+          resBox.classList.remove('hidden');
+        }
+        showToast('⚠️ ' + e.message, true);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> Commit &amp; Push';
+          if (window.lucide) lucide.createIcons();
+        }
       }
     }
 

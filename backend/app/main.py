@@ -171,6 +171,22 @@ class QueryRequest(BaseModel):
     repo_name: Optional[str] = Field(None, max_length=100)
     top_k: Optional[int] = Field(5, ge=1, le=25)
 
+class GitPushRequest(BaseModel):
+    commit_message: str = Field("fix: apply Preflight automated fixes", min_length=1, max_length=300)
+    branch: Optional[str] = Field(None, max_length=100)
+    auth_token: Optional[str] = Field(None, max_length=300)
+    remote_url: Optional[str] = Field(None, max_length=500)
+    author_name: Optional[str] = Field(None, max_length=100)
+    author_email: Optional[str] = Field(None, max_length=150)
+
+class GitPushRequest(BaseModel):
+    commit_message: str = Field("fix: apply Preflight automated fixes", min_length=1, max_length=300)
+    branch: Optional[str] = Field(None, max_length=100)
+    auth_token: Optional[str] = Field(None, max_length=300)
+    remote_url: Optional[str] = Field(None, max_length=500)
+    author_name: Optional[str] = Field(None, max_length=100)
+    author_email: Optional[str] = Field(None, max_length=150)
+
 class DiffReviewRequest(BaseModel):
     diff_text: str = Field(..., min_length=5, max_length=500_000, description="Unified Git diff content")
     repo_name: Optional[str] = Field(None, max_length=100)
@@ -776,6 +792,54 @@ def download_repository_zip(repo_name: Optional[str] = None, include_git: bool =
         }
     )
 
+
+@app.get("/api/v1/repos/{repo_name}/git/status", dependencies=[Depends(verify_api_key)])
+def get_repository_git_status(repo_name: str, user: CurrentUser = Depends(require_user)):
+    """Returns Git remote URL, active branch, and uncommitted file changes for a cloned repository."""
+    from app.core.cloner import get_git_repo_status
+    clean_repo = authorize_repo(user, repo_name)
+    repo_dir = ALLOWED_REPO_DIR / clean_repo
+    return {"repo_name": clean_repo, **get_git_repo_status(repo_dir)}
+
+@app.post("/api/v1/repos/{repo_name}/git/push", dependencies=[Depends(verify_api_key)])
+def push_repository_to_github(repo_name: str, payload: GitPushRequest, user: CurrentUser = Depends(require_user)):
+    """Stages, commits, and pushes automated Preflight fixes back to GitHub."""
+    from app.core.cloner import push_git_repo
+    clean_repo = authorize_repo(user, repo_name)
+    repo_dir = ALLOWED_REPO_DIR / clean_repo
+    return push_git_repo(
+        repo_dir=repo_dir,
+        commit_message=payload.commit_message,
+        branch=payload.branch,
+        token=payload.auth_token,
+        remote_url=payload.remote_url,
+        author_name=payload.author_name,
+        author_email=payload.author_email,
+    )
+
+@app.get("/api/v1/repos/{repo_name}/git/status", dependencies=[Depends(verify_api_key)])
+def get_repository_git_status(repo_name: str, user: CurrentUser = Depends(require_user)):
+    """Returns Git remote URL, active branch, and uncommitted file changes for a cloned repository."""
+    from app.core.cloner import get_git_repo_status
+    clean_repo = authorize_repo(user, repo_name)
+    repo_dir = ALLOWED_REPO_DIR / clean_repo
+    return {"repo_name": clean_repo, **get_git_repo_status(repo_dir)}
+
+@app.post("/api/v1/repos/{repo_name}/git/push", dependencies=[Depends(verify_api_key)])
+def push_repository_to_github(repo_name: str, payload: GitPushRequest, user: CurrentUser = Depends(require_user)):
+    """Stages, commits, and pushes automated Preflight fixes back to GitHub."""
+    from app.core.cloner import push_git_repo
+    clean_repo = authorize_repo(user, repo_name)
+    repo_dir = ALLOWED_REPO_DIR / clean_repo
+    return push_git_repo(
+        repo_dir=repo_dir,
+        commit_message=payload.commit_message,
+        branch=payload.branch,
+        token=payload.auth_token,
+        remote_url=payload.remote_url,
+        author_name=payload.author_name,
+        author_email=payload.author_email,
+    )
 
 @app.get("/api/v1/repos/{repo_name}", dependencies=[Depends(verify_api_key)])
 def get_repository(repo_name: str, user: CurrentUser = Depends(require_user)):
