@@ -1258,7 +1258,9 @@ from app.tasks.autodoc import generate_missing_docs_task
 
 @app.get("/api/v1/config/llm", dependencies=[Depends(verify_api_key)])
 def get_llm_settings():
-    return get_llm_config()
+    cfg = dict(get_llm_config())
+    cfg["has_api_key"] = bool((cfg.get("api_key") or "").strip())
+    return cfg
 
 _LLM_STATUS_CACHE = {"timestamp": 0, "result": None}
 
@@ -1269,9 +1271,9 @@ def clear_llm_status_cache():
 @app.post("/api/v1/config/llm", dependencies=[Depends(verify_api_key)])
 def update_llm_settings(payload: LLMConfigRequest):
     current = get_llm_config()
-    base_url = (payload.base_url or "").strip() or current.get("base_url") or os.getenv("CUSTOM_API_BASE_URL") or os.getenv("LLM_BASE_URL") or "https://api.openai.com/v1"
-    model = (payload.model or "").strip() or current.get("model") or os.getenv("CUSTOM_API_MODEL") or os.getenv("LLM_MODEL") or "gpt-4o-mini"
-    api_key = payload.api_key if payload.api_key is not None else current.get("api_key", "")
+    base_url = (payload.base_url or "").strip() or current.get("base_url") or os.getenv("CUSTOM_API_BASE_URL") or os.getenv("LLM_BASE_URL") or "https://openrouter.ai/api/v1"
+    model = (payload.model or "").strip() or current.get("model") or os.getenv("CUSTOM_API_MODEL") or os.getenv("LLM_MODEL") or "deepseek/deepseek-v4.1-flash"
+    api_key = (payload.api_key or "").strip() or current.get("api_key", "")
     proxy_val = payload.http_proxy if payload.http_proxy is not None else current.get("http_proxy", "")
     try:
         set_llm_config(base_url, model, api_key, http_proxy=proxy_val)

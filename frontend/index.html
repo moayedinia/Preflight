@@ -3730,10 +3730,15 @@ Please update the code accordingly. Then come back and run Preflight again to ch
           const k = document.getElementById('settings-api-key');
           if (b) b.value = cfg.base_url || 'https://openrouter.ai/api/v1';
           if (m) m.value = cfg.model || 'deepseek/deepseek-v4.1-flash';
-          if (k) k.value = cfg.api_key || '';
+          if (k) {
+            k.value = cfg.api_key || '';
+            if (cfg.has_api_key && !k.value) {
+              k.placeholder = 'Pre-configured on server (leave blank to keep)';
+            }
+          }
           const p = document.getElementById('settings-http-proxy');
           if (p) p.value = cfg.http_proxy || '';
-          updateApiKeyUiState(cfg.api_key || '');
+          updateApiKeyUiState(cfg.api_key || (cfg.has_api_key ? '__server_configured__' : ''));
         }
 
         // Also load Atlassian MCP settings status
@@ -4074,7 +4079,8 @@ Please update the code accordingly. Then come back and run Preflight again to ch
       try {
         const p = document.getElementById('settings-http-proxy');
         const httpProxy = p ? p.value.trim() : '';
-        const testBody = { base_url: baseUrl, model: model, api_key: apiKey, test_connection: true };
+        const testBody = { base_url: baseUrl, model: model, test_connection: true };
+        if (apiKey) testBody.api_key = apiKey;
         if (httpProxy) testBody.http_proxy = httpProxy;
         const res = await fetch(`${API_BASE}/api/v1/config/llm`, {
           method: 'POST',
