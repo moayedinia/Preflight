@@ -48,7 +48,9 @@ npm install
 npm test
 forge register
 forge deploy
-forge install
+# Install into both Jira and Bitbucket:
+forge install --demo-site              # Jira (reuses active demo site or provisions one)
+forge install -p bitbucket             # Bitbucket (enter a shared team workspace URL; personal workspaces do not support Forge apps)
 ```
 Set the shared webhook secret in your Forge environment:
 ```bash
