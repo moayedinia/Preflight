@@ -30,7 +30,7 @@ modules:
 
   rovo:agent:
     - key: preflight-rovo-guardian
-      name: Preflight AI Code & Release Guardian
+      name: Preflight Guardian
       description: Answers release readiness, issue verification, and scan scope questions from the Verified Fix Loop store.
       prompt: |
         You are Preflight AI Code & Release Guardian.
@@ -46,7 +46,6 @@ modules:
   rovo:mcp:
     - key: preflight-atlassian-mcp
       name: Preflight MCP Toolset
-      description: Exposes Preflight issue verification and release check tools over Model Context Protocol.
       tools:
         - assess-release-action
         - verify-issue-action
@@ -83,7 +82,7 @@ modules:
           description: The Jira issue key (e.g. SHOP-32)
 
     - key: explain-unchecked-scope-action
-      function: explain-unchecked-scope-fn
+      function: explain-scope-fn
       name: explain_unchecked_scope
       actionVerb: GET
       description: Explains what was checked by the Preflight pipe and what was intentionally left out (e.g. runtime behaviour).
@@ -99,7 +98,7 @@ modules:
       handler: index.assessReleaseAction
     - key: verify-issue-fn
       handler: index.verifyIssueAction
-    - key: explain-unchecked-scope-fn
+    - key: explain-scope-fn
       handler: index.explainUncheckedScopeAction
 
 resources:
