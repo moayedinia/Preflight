@@ -10,6 +10,19 @@ Every P0 Red blocker detected in a Pull Request becomes a tracked Jira work item
 
 ---
 
+## How It Works
+
+Preflight turns *"I think it's fixed"* into verified proof inside the tools teams already use (Jira & Bitbucket):
+
+1. **Checks every commit:** On every PR push, a Bitbucket Pipelines step (`bitbucket-pipe`) scans the code for P0 Red blockers (`RED-01`..`RED-05`), computes a deterministic fingerprint per finding, runs the repository's tests, posts a **Code Insights** report with line annotations, and sends the signed result to the Forge Web Trigger.
+2. **Blocks the merge:** A required Bitbucket Custom Merge Check (`on-code-pushed` + `on-merge`) fails closed whenever the latest commit has open blockers, failing tests, or has not been assessed yet.
+3. **Tracks each blocker in Jira:** Each new blocker creates a Jira Bug in **`Detected`** state linked to the PR. On the next commit:
+   - If the fingerprint is gone, tests do not fail, and **no new blocker** appeared in the same file ➔ the issue transitions to **`Verified`** (Done) with commit evidence.
+   - If the finding remains, tests fail, or a **bad fix** introduces a new blocker in the same file ➔ the issue transitions to **`Failed`**, refuses to close, and the merge stays blocked.
+4. **Answers questions in Rovo:** Anyone on the team can ask **Preflight Guardian** in Rovo *"Can we ship 2.4?"*, *"Is SHOP-32 really fixed?"*, or *"What wasn't checked?"* and get an evidence-backed answer from `@forge/kvs`.
+
+---
+
 ## Architecture
 
 ```mermaid
