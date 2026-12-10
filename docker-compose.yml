@@ -60,9 +60,12 @@ services:
       - JUDGE_LLM_API_KEY=${JUDGE_LLM_API_KEY:-}
       - JUDGE_LLM_MODEL=${JUDGE_LLM_MODEL:-deepseek/deepseek-v4.1-flash}
       - JUDGE_LLM_BASE_URL=${JUDGE_LLM_BASE_URL:-https://openrouter.ai/api/v1/chat/completions}
-      - LLM_BASE_URL=${LLM_BASE_URL:-https://api.openai.com/v1}
-      - LLM_MODEL=${LLM_MODEL:-gpt-4o-mini}
+      - LLM_BASE_URL=${LLM_BASE_URL:-https://openrouter.ai/api/v1}
+      - LLM_MODEL=${LLM_MODEL:-deepseek/deepseek-v4.1-flash}
       - LLM_API_KEY=${LLM_API_KEY:-}
+      - HTTP_PROXY=${HTTP_PROXY:-}
+      - HTTPS_PROXY=${HTTPS_PROXY:-}
+      - NO_PROXY=localhost,127.0.0.1,host.docker.internal,api,frontend
       - TRUST_PROXY_HEADERS=true
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')\" || exit 1"]

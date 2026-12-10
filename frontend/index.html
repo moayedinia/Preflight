@@ -1343,7 +1343,7 @@ Click "Run Preflight Review" to read the entire codebase and generate comprehens
 
   <script>
     // --- API Configuration ---
-    const API_BASE = (window.location.protocol === 'file:' || (window.location.port !== '8001' && window.location.port !== '3000' && window.location.port !== '8000'))
+    const API_BASE = (window.location.protocol === 'file:')
       ? 'http://localhost:8001'
       : '';
 
