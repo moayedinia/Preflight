@@ -1168,34 +1168,43 @@
             <i id="atlassian-chevron" data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 transition-transform"></i>
           </button>
           <div id="atlassian-settings-content" class="hidden p-3.5 border-t border-slate-800 space-y-3">
+            <div class="p-2.5 rounded-xl bg-blue-950/30 border border-blue-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="text-[11px] text-slate-300 leading-relaxed">
+                <strong class="text-blue-300">Easy 2-Step Connect:</strong> Click the button to create a token in Atlassian, name it <code>Preflight</code>, and paste it below.
+              </div>
+              <a href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-[11px] font-semibold transition-colors inline-flex items-center gap-1 shrink-0">
+                <i data-lucide="external-link" class="w-3 h-3"></i>
+                Get Token (1 Click)
+              </a>
+            </div>
             <div>
-              <label class="block text-[11px] font-medium text-slate-400 mb-1">Atlassian Cloud Site URL</label>
-              <input type="text" id="settings-atlassian-site-url" placeholder="https://your-company.atlassian.net" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
+              <label class="block text-[11px] font-medium text-slate-400 mb-1">Jira / Atlassian Site (paste any Jira link or site name)</label>
+              <input type="text" id="settings-atlassian-site-url" placeholder="e.g. mycompany or https://mycompany.atlassian.net" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
-                <label class="block text-[11px] font-medium text-slate-400 mb-1">Atlassian Account Email</label>
-                <input type="email" id="settings-atlassian-email" placeholder="dev@company.com" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
+                <label class="block text-[11px] font-medium text-slate-400 mb-1">Atlassian Email</label>
+                <input type="email" id="settings-atlassian-email" placeholder="you@company.com" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
               </div>
               <div>
-                <label class="block text-[11px] font-medium text-slate-400 mb-1">API Token / MCP Token</label>
+                <label class="block text-[11px] font-medium text-slate-400 mb-1">Atlassian API Token</label>
                 <div class="relative flex items-center bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 focus-within:border-blue-500">
-                  <input type="password" id="settings-atlassian-token" placeholder="Paste Atlassian API token" class="w-full bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none pr-8">
+                  <input type="password" id="settings-atlassian-token" placeholder="Paste token from Step 1" class="w-full bg-transparent text-xs text-white placeholder-slate-500 focus:outline-none pr-8">
                   <button type="button" onclick="togglePasswordVisibility('settings-atlassian-token', this)" class="text-slate-400 hover:text-slate-200 absolute right-2.5">
                     <i data-lucide="eye" class="w-3.5 h-3.5"></i>
                   </button>
                 </div>
               </div>
             </div>
-            <div>
-              <label class="block text-[11px] font-medium text-slate-400 mb-1">Remote MCP Server URL</label>
-              <input type="text" id="settings-atlassian-mcp-url" placeholder="https://mcp.atlassian.com/v2/mcp" value="https://mcp.atlassian.com/v2/mcp" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
-            </div>
+            <details class="text-[11px] text-slate-400">
+              <summary class="cursor-pointer hover:text-slate-200 select-none">Advanced: Remote MCP Server URL</summary>
+              <input type="text" id="settings-atlassian-mcp-url" placeholder="https://mcp.atlassian.com/v2/mcp" value="https://mcp.atlassian.com/v2/mcp" class="mt-1.5 w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
+            </details>
             <div class="flex items-center justify-between pt-1">
-              <span id="atlassian-status-text" class="text-[10px] text-slate-500">Connects Jira issues, Bitbucket PR diffs & Confluence docs to Preflight.</span>
+              <span id="atlassian-status-text" class="text-[10px] text-slate-500">Or install the Preflight Forge App once in Jira &amp; Bitbucket — zero tokens needed for teammates.</span>
               <button type="button" onclick="testAtlassianConnection()" id="btn-test-atlassian" class="px-2.5 py-1.5 bg-blue-900/50 hover:bg-blue-800/60 text-blue-200 border border-blue-500/30 rounded-lg text-[11px] font-medium transition-colors flex items-center gap-1 shrink-0">
                 <i data-lucide="activity" class="w-3 h-3"></i>
-                Test Atlassian MCP
+                Connect &amp; Verify
               </button>
             </div>
           </div>

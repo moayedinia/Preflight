@@ -47,6 +47,23 @@ def get_atlassian_config() -> Dict[str, Any]:
     }
 
 
+def _normalize_atlassian_site_url(raw: str) -> str:
+    """Normalizes a user-pasted Jira/Atlassian URL or workspace slug to https://<site>.atlassian.net."""
+    val = (raw or "").strip()
+    if not val:
+        return ""
+    if "://" not in val:
+        if "." not in val:
+            val = f"https://{val}.atlassian.net"
+        else:
+            val = f"https://{val}"
+    from urllib.parse import urlparse
+    parsed = urlparse(val)
+    if parsed.scheme in ("http", "https") and parsed.netloc:
+        return f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+    return val.rstrip("/")
+
+
 def set_atlassian_config(
     site_url: Optional[str] = None,
     user_email: Optional[str] = None,
@@ -56,7 +73,7 @@ def set_atlassian_config(
 ) -> Dict[str, Any]:
     """Updates runtime Atlassian MCP configuration."""
     if site_url is not None:
-        _ATLASSIAN_CONFIG["site_url"] = str(site_url).strip().rstrip("/")
+        _ATLASSIAN_CONFIG["site_url"] = _normalize_atlassian_site_url(str(site_url))
     if user_email is not None:
         _ATLASSIAN_CONFIG["user_email"] = str(user_email).strip()
     if api_token is not None and str(api_token).strip() != "":
