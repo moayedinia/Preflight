@@ -23,6 +23,20 @@ Preflight turns *"I think it's fixed"* into verified proof inside the tools team
 
 ---
 
+## Where to Find Each Part (Website vs. Jira & Bitbucket)
+
+Preflight has two separate interfaces — **the Forge add-on does not appear on the local web dashboard (`localhost:8001`)**; it appears directly inside **Jira** and **Bitbucket** after you deploy and install it:
+
+| Where you look | What you see | Requirement |
+| :--- | :--- | :--- |
+| **Jira Project Sidebar** (`Apps` / `Preflight Verified Fix Loop`) | Release gate overview, 3-state loop status, and Bitbucket Pipelines setup snippet (`jira:projectPage`) | Run `forge deploy` + `forge install --demo-site` |
+| **Jira Issue View** (panel inside any Bug/Issue) | Blocker lifecycle (`Detected` / `Verified` / `Failed`), PR link, and commit proof (`jira:issuePanel`) | Run `forge deploy` + `forge install --demo-site` |
+| **Atlassian Rovo Chat** (`Preflight Guardian`) | Answers *"Can we ship 2.4?"*, *"Is SHOP-32 really fixed?"*, and *"What wasn't checked?"* (`rovo:agent` & `rovo:mcp`) | Included in the Jira Forge install |
+| **Bitbucket Pull Request** (Merge Checks & Code Insights) | Blocks merge until blockers are verified fixed and shows line annotations (`bitbucket:mergeCheck`) | Run `forge install -p bitbucket` on a **shared team workspace** + enable Custom Merge Checks |
+| **Preflight Web Dashboard** (`http://localhost:8001` -> **Settings ⚙️** -> **Atlassian MCP & Cloud Hub**) | Solo-builder dashboard to test your Atlassian API token and scan local/cloned repos | Local or Docker web app (`backend/` + `frontend/`) |
+
+---
+
 ## Architecture
 
 ```mermaid
