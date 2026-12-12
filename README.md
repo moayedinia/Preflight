@@ -46,7 +46,7 @@ flowchart LR
    - **`webtrigger` (`preflight-pipe-intake`):** Fails closed if `PREFLIGHT_WEBHOOK_SECRET` is unset or invalid, deduplicates by `commit_hash`, stores results in `@forge/kvs`, and updates Jira work items.
    - **`bitbucket:mergeCheck` (`preflight-verified-merge-check`):** Triggers on `on-code-pushed` and `on-merge`, blocking merges until the latest commit has 0 open Red blockers and passing tests.
    - **`jira:projectPage` & `jira:issuePanel`:** Displays release gate status, the 3-state blocker lifecycle (`Detected` / `Verified` / `Failed`), and the Pipelines setup snippet.
-   - **`rovo:agent` & `rovo:mcp`:** Exposes `assess_release`, `verify_issue`, and `explain_unchecked_scope` backed by `@forge/kvs`.
+   - **`rovo:agent` & `rovo:mcp`:** Exposes `assess_release`, `verify_issue`, and `explain_unchecked_scope` backed by `@forge/kvs`, paired with an open-source [`skill.md`](atlassian-forge/skill.md) for third-party AI agents (Cursor, Claude Code, Antigravity).
 3. **Demo Target ([`demo-shop-api/`](demo-shop-api/)):**
    - Self-contained Python repo demonstrating `Detected` ➔ `Verified` (good fix) ➔ `Failed` (bad fix adding SQL injection in the same file) ➔ `Verified` (clean fix).
 
@@ -54,15 +54,19 @@ flowchart LR
 
 ## Setup & Deployment
 
-### 1. Deploy the Forge App
+### 1. Provision Codegeist Dev Site & Deploy the Forge App
+You can run the guided script ([`provision-and-deploy.ps1`](atlassian-forge/scripts/provision-and-deploy.ps1) on Windows or [`provision-and-deploy.sh`](atlassian-forge/scripts/provision-and-deploy.sh) on macOS/Linux), or run the steps manually:
 ```bash
 cd atlassian-forge
 npm install
 npm test
+forge login
+forge site provision                   # Provisions 90-day Jira, Confluence, JSM & Rovo Enterprise dev site
+forge lint
 forge register
 forge deploy
 # Install into both Jira and Bitbucket:
-forge install --demo-site              # Jira (reuses active demo site or provisions one)
+forge install --demo-site              # Jira (reuses active demo site)
 forge install -p bitbucket             # Bitbucket (enter a shared team workspace URL; personal workspaces do not support Forge apps)
 ```
 Set the shared webhook secret in your Forge environment:
