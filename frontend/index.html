@@ -1203,8 +1203,8 @@ forge install -p bitbucket</pre>
         <!-- API Base URL -->
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">API Base URL (Custom API / OpenAI-Compatible)</label>
-          <input type="text" id="settings-base-url" placeholder="https://api.openai.com/v1" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
-          <p class="text-[11px] text-slate-500 mt-1">Default: https://api.openai.com/v1 or your Custom API endpoint</p>
+          <input type="text" id="settings-base-url" placeholder="https://openrouter.ai/api/v1" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+          <p class="text-[11px] text-slate-500 mt-1">Default: https://openrouter.ai/api/v1 or your Custom API endpoint</p>
         </div>
         <!-- Outbound HTTP/HTTPS Proxy (Optional) -->
         <div>
@@ -1895,8 +1895,8 @@ Click "Run Preflight Review" to read the entire codebase and generate comprehens
       const m = document.getElementById('settings-model');
       const k = document.getElementById('settings-api-key');
       if (name === 'customapi' || name === 'vultr') {
-        if (b) b.value = 'https://api.openai.com/v1';
-        if (m) m.value = 'gpt-4o-mini';
+        if (b) b.value = 'https://openrouter.ai/api/v1';
+        if (m) m.value = 'deepseek/deepseek-v4.1-flash';
         fetchCustomModelsList();
       } else if (name === 'openai') {
         if (b) b.value = 'https://api.openai.com/v1';

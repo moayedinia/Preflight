@@ -491,10 +491,12 @@ def ensure_judge_account() -> Optional[Dict]:
 
 def apply_judge_llm_defaults() -> None:
     """Applies pre-configured OpenRouter DeepSeek LLM settings for the judge account."""
-    from app.core.llm import set_llm_config
+    from app.core.llm import get_llm_config, set_llm_config
+    current = get_llm_config()
+    effective_key = JUDGE_LLM_API_KEY or current.get("api_key", "")
     set_llm_config(
-        base_url=JUDGE_LLM_BASE_URL,
-        model=JUDGE_LLM_MODEL,
-        api_key=JUDGE_LLM_API_KEY,
+        base_url=JUDGE_LLM_BASE_URL or "https://openrouter.ai/api/v1",
+        model=JUDGE_LLM_MODEL or "deepseek/deepseek-v4.1-flash",
+        api_key=effective_key,
     )
 

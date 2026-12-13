@@ -95,7 +95,7 @@ def me(response: Response, user: CurrentUser = Depends(require_user)):
     if (user.username or "").lower() == auth.JUDGE_USERNAME:
         from app.core.llm import get_llm_config
         cfg = get_llm_config()
-        if not cfg.get("api_key"):
+        if not cfg.get("api_key") or "openrouter.ai" not in (cfg.get("base_url") or ""):
             auth.apply_judge_llm_defaults()
     response.headers["Cache-Control"] = "no-store"
     return _session_payload(user.id, user.username, user.csrf_token)
