@@ -1029,10 +1029,10 @@
   </div>
 
   <!-- ================= MODAL: SETTINGS & API KEY ================= -->
-  <div id="modal-settings" onclick="if(event.target === this) closeModal('modal-settings')" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-5 modal-enter">
+  <div id="modal-settings" onclick="if(event.target === this) closeModal('modal-settings')" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-2xl w-full shadow-2xl flex flex-col max-h-[90vh] overflow-hidden modal-enter">
       
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+      <div class="flex items-center justify-between border-b border-slate-800 px-6 pt-5 pb-3 shrink-0">
         <h3 class="text-base font-bold text-white flex items-center gap-2">
           <i data-lucide="key" class="w-4 h-4 text-emerald-400"></i>
           Import API Key & AI Settings
@@ -1042,6 +1042,7 @@
         </button>
       </div>
 
+      <div class="p-6 overflow-y-auto space-y-4 flex-1 min-h-0">
       <!-- Quick Provider Presets -->
       <div>
         <label class="block text-[11px] font-semibold text-slate-400 mb-2">Quick Provider Presets (Auto-fill URL & Model)</label>
@@ -1213,9 +1214,10 @@
         <!-- Connection Test Result -->
         <div id="settings-test-result" class="hidden p-3 rounded-xl text-xs"></div>
       </div>
+      </div>
 
       <!-- Footer Buttons -->
-      <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+      <div class="flex items-center justify-between px-6 py-3.5 border-t border-slate-800 bg-slate-900/80 shrink-0">
         <button type="button" onclick="testApiConnection()" id="btn-test-connection" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-medium transition-colors flex items-center gap-1.5">
           <i data-lucide="activity" class="w-3.5 h-3.5"></i>
           Test Connection
