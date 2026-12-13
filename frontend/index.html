@@ -338,6 +338,12 @@
         <span class="hidden sm:inline">Download Project</span>
       </button>
 
+      <!-- Atlassian & Forge Hub Button -->
+      <button onclick="openAtlassianHubModal()" id="topbar-atlassian-hub-btn" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 border border-blue-500/40 hover:border-blue-400 text-blue-200 hover:text-white rounded-lg text-xs font-medium transition-all shadow-md flex items-center gap-1.5 shrink-0" title="Atlassian Forge Verified Fix Loop, Jira Release Gate & Bitbucket PR Audit">
+        <i data-lucide="shield-check" class="w-3.5 h-3.5 text-blue-400"></i>
+        <span class="hidden sm:inline">Atlassian &amp; Forge</span>
+      </button>
+
       <!-- Push to GitHub Button -->
       <button onclick="openGithubPushModal()" id="topbar-github-push-btn" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 border border-slate-700 hover:border-emerald-500/50 text-slate-200 hover:text-white rounded-lg text-xs font-medium transition-all shadow-md flex items-center gap-1.5 shrink-0" title="Commit and push fixed files to GitHub">
         <i data-lucide="git-branch" class="w-3.5 h-3.5 text-emerald-400"></i>
@@ -963,6 +969,80 @@
         </button>
       </div>
 
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ATLASSIAN & FORGE HUB ==================== -->
+  <div id="modal-atlassian-hub" onclick="if(event.target === this) closeModal('modal-atlassian-hub')" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <i data-lucide="shield-check" class="w-4 h-4 text-blue-400"></i>
+          Atlassian Forge &amp; Verified Fix Loop Hub
+        </h3>
+        <button onclick="closeModal('modal-atlassian-hub')" class="text-slate-400 hover:text-white p-1">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-5 flex-1 min-h-0">
+        <!-- 1. Local Verified Fix Loop Scanner -->
+        <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-xs font-bold text-white flex items-center gap-2">
+                1. Verified Fix Loop Scanner (Pipe Engine)
+                <span id="hub-loop-verdict-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300">Ready</span>
+              </h4>
+              <p class="text-[11px] text-slate-400 mt-0.5">Runs the exact P0 Red fingerprinter + repository test check on the active workspace.</p>
+            </div>
+            <button type="button" id="btn-run-hub-loop" onclick="runHubVerifiedLoop()" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
+              <i data-lucide="play" class="w-3.5 h-3.5"></i>
+              Run Verified Loop
+            </button>
+          </div>
+          <div id="hub-loop-results" class="hidden space-y-2 text-xs"></div>
+        </div>
+
+        <!-- 2. Bitbucket PR & Jira Release Audit -->
+        <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+          <h4 class="text-xs font-bold text-white">2. Atlassian Cloud Actions (Jira &amp; Bitbucket)</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="hub-bb-workspace" type="text" placeholder="Bitbucket workspace (e.g. my-team)" class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
+            <input id="hub-bb-repo" type="text" placeholder="Repo slug (e.g. shop-api)" class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
+            <input id="hub-bb-pr" type="text" placeholder="PR ID (e.g. 1)" class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="runHubBitbucketPrAudit()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-blue-200 border border-blue-500/30 rounded-xl text-xs font-semibold">Audit Bitbucket PR</button>
+            <input id="hub-jira-project" type="text" value="SHOP" placeholder="Jira Key" class="w-24 bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white">
+            <input id="hub-jira-version" type="text" value="2.4" placeholder="Version" class="w-24 bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white">
+            <button type="button" onclick="runHubJiraReleaseAudit()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 rounded-xl text-xs font-semibold">Audit Jira Release</button>
+          </div>
+          <div id="hub-cloud-results" class="hidden p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-200 whitespace-pre-wrap"></div>
+        </div>
+
+        <!-- 3. Forge Add-on Installation Guide -->
+        <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold text-white">3. Install Forge Add-on Inside Jira &amp; Bitbucket</h4>
+            <button type="button" onclick="copyForgeDeployCommands()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-[11px]">Copy Commands</button>
+          </div>
+          <p class="text-[11px] text-slate-400">The Forge app lives inside Jira &amp; Bitbucket (Rovo Guardian, Jira Issue Panel, Bitbucket Merge Check). Run these commands once in <code>atlassian-forge/</code>:</p>
+          <pre id="hub-forge-commands" class="p-3 rounded-xl bg-slate-900 border border-slate-800 text-[11px] font-mono text-cyan-300 overflow-x-auto">cd atlassian-forge
+forge login
+forge site provision
+forge lint
+forge register
+forge deploy
+forge install --demo-site
+forge install -p bitbucket</pre>
+        </div>
+      </div>
+
+      <div class="px-6 py-3.5 border-t border-slate-800 bg-slate-900/80 flex justify-between items-center shrink-0">
+        <button type="button" onclick="closeModal('modal-atlassian-hub'); openModal('modal-settings');" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-medium">Configure Atlassian Token</button>
+        <button type="button" onclick="closeModal('modal-atlassian-hub')" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold">Close</button>
+      </div>
     </div>
   </div>
 

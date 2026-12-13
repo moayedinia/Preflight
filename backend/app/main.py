@@ -841,6 +841,37 @@ def push_repository_to_github(repo_name: str, payload: GitPushRequest, user: Cur
         author_email=payload.author_email,
     )
 
+@app.post("/api/v1/repos/{repo_name}/verified-loop", dependencies=[Depends(verify_api_key)])
+def run_repo_verified_loop_scan(repo_name: str, user: CurrentUser = Depends(require_user)):
+    """Runs the Verified Fix Loop Red-tier fingerprinter and repository test check on the active workspace."""
+    import importlib.util
+    clean_repo = authorize_repo(user, repo_name)
+    repo_dir = ALLOWED_REPO_DIR / clean_repo
+    if not repo_dir.exists() or not repo_dir.is_dir():
+        raise HTTPException(status_code=404, detail=f"Repository '{clean_repo}' not found on disk.")
+
+    pipe_path = Path(__file__).resolve().parents[2] / "bitbucket-pipe" / "pipe.py"
+    if not pipe_path.exists():
+        raise HTTPException(status_code=500, detail="Bitbucket pipe scanner module not found.")
+
+    spec = importlib.util.spec_from_file_location("preflight_pipe_runner", str(pipe_path))
+    pipe_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pipe_mod)
+
+    findings = pipe_mod.scan_repository_red_tier(str(repo_dir))
+    tests_passed, test_status, test_summary = pipe_mod.run_repo_tests(str(repo_dir))
+    verdict = "PASSED" if len(findings) == 0 and test_status != "failed" and tests_passed else "BLOCKED"
+
+    return {
+        "repo_name": clean_repo,
+        "verdict": verdict,
+        "blocker_count": len(findings),
+        "tests_passed": tests_passed,
+        "test_status": test_status,
+        "test_summary": test_summary,
+        "findings": findings,
+    }
+
 @app.get("/api/v1/repos/{repo_name}", dependencies=[Depends(verify_api_key)])
 def get_repository(repo_name: str, user: CurrentUser = Depends(require_user)):
     """Returns summary statistics and languages for a specific repository."""
