@@ -973,7 +973,7 @@
   </div>
 
   <!-- ==================== MODAL: ATLASSIAN & FORGE HUB ==================== -->
-  <div id="modal-atlassian-hub" onclick="if(event.target === this) closeModal('modal-atlassian-hub')" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
+  <div id="modal-atlassian-hub" onclick="if(event.target === this) closeModal('modal-atlassian-hub')" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
     <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
       <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between shrink-0">
         <h3 class="text-sm font-bold text-white flex items-center gap-2">
@@ -1047,7 +1047,7 @@ forge install -p bitbucket</pre>
   </div>
 
   <!-- ==================== MODAL: PUSH TO GITHUB ==================== -->
-  <div id="modal-github-push" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+  <div id="modal-github-push" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
       <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
         <h3 class="text-sm font-bold text-white flex items-center gap-2">
@@ -4460,6 +4460,92 @@ Please update the code accordingly. Then come back and run Preflight again to ch
         }
         if (window.lucide) lucide.createIcons();
       }
+    }
+
+    function openAtlassianHubModal() {
+      const loopBox = document.getElementById('hub-loop-results');
+      const cloudBox = document.getElementById('hub-cloud-results');
+      if (loopBox) loopBox.classList.add('hidden');
+      if (cloudBox) cloudBox.classList.add('hidden');
+      openModal('modal-atlassian-hub');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    async function runHubVerifiedLoop() {
+      if (!currentRepo) {
+        showToast('Please select or import a repository first.', true);
+        return;
+      }
+      const btn = document.getElementById('btn-run-hub-loop');
+      const box = document.getElementById('hub-loop-results');
+      const badge = document.getElementById('hub-loop-verdict-badge');
+      if (btn) { btn.disabled = true; btn.innerText = 'Scanning...'; }
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/repos/${encodeURIComponent(currentRepo)}/verified-loop`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Scan failed');
+        if (badge) {
+          badge.innerText = data.verdict;
+          badge.className = data.verdict === 'PASSED'
+            ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300'
+            : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-500/20 text-red-300';
+        }
+        if (box) {
+          const items = (data.findings || []).map(f =>
+            `<div class="p-2.5 rounded-lg bg-red-950/30 border border-red-500/30 space-y-1">
+              <div class="flex justify-between font-bold text-red-300"><span>[${escapeHtml(f.defect_id)}] ${escapeHtml(f.rule)}</span><span class="font-mono text-[10px]">fp:${escapeHtml(f.fingerprint)}</span></div>
+              <div class="text-slate-300 font-mono text-[11px]">${escapeHtml(f.file)}:${f.line}</div>
+              <div class="text-slate-400">${escapeHtml(f.explanation)}</div>
+            </div>`
+          ).join('');
+          box.innerHTML = `<div class="text-slate-300">Red Blockers: <strong>${data.blocker_count}</strong> &middot; Repo Tests: <strong>${escapeHtml(data.test_status)}</strong></div>` + (items || '<div class="text-emerald-300">No P0 Red blockers detected!</div>');
+          box.classList.remove('hidden');
+        }
+      } catch (e) {
+        showToast(e.message, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerText = 'Run Verified Loop'; }
+      }
+    }
+
+    async function runHubBitbucketPrAudit() {
+      const workspace = (document.getElementById('hub-bb-workspace')?.value || '').trim();
+      const repo_slug = (document.getElementById('hub-bb-repo')?.value || '').trim();
+      const pull_request_id = (document.getElementById('hub-bb-pr')?.value || '').trim();
+      const box = document.getElementById('hub-cloud-results');
+      if (!workspace || !repo_slug || !pull_request_id) {
+        return showToast('Enter workspace, repo slug, and PR ID.', true);
+      }
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/atlassian/audit-pr`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ workspace, repo_slug, pull_request_id })
+        });
+        const data = await res.json();
+        if (box) { box.innerText = JSON.stringify(data, null, 2); box.classList.remove('hidden'); }
+      } catch (e) { showToast(e.message, true); }
+    }
+
+    async function runHubJiraReleaseAudit() {
+      const project_key = (document.getElementById('hub-jira-project')?.value || 'SHOP').trim();
+      const version = (document.getElementById('hub-jira-version')?.value || '2.4').trim();
+      const box = document.getElementById('hub-cloud-results');
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/atlassian/audit-release`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project_key, version })
+        });
+        const data = await res.json();
+        if (box) { box.innerText = JSON.stringify(data, null, 2); box.classList.remove('hidden'); }
+      } catch (e) { showToast(e.message, true); }
+    }
+
+    function copyForgeDeployCommands() {
+      const txt = document.getElementById('hub-forge-commands')?.innerText || '';
+      navigator.clipboard.writeText(txt);
+      showToast('Forge deploy commands copied!');
     }
 
     async function openGithubPushModal() {
