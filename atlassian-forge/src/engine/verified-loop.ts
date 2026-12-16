@@ -72,6 +72,7 @@ export interface PrScanRecord {
   workspace: string;
   repoSlug: string;
   prId: string;
+  projectKey?: string;
   fixVersion?: string;
   latestCommitHash: string;
   testsPassed: boolean;
@@ -87,6 +88,7 @@ export interface PrScanRecord {
 export interface VerifiedLoopStore {
   getPrRecord(prKey: string): Promise<PrScanRecord | null>;
   savePrRecord(record: PrScanRecord): Promise<void>;
+  listPrRecords(): Promise<PrScanRecord[]>;
   getIssueRecord(issueKey: string): Promise<TrackedIssueRecord | null>;
   saveIssueRecord(record: TrackedIssueRecord): Promise<void>;
   getIssuesByFixVersion(fixVersion: string): Promise<TrackedIssueRecord[]>;
@@ -115,6 +117,10 @@ export class InMemoryVerifiedLoopStore implements VerifiedLoopStore {
 
   async savePrRecord(record: PrScanRecord): Promise<void> {
     this.prRecords.set(record.prKey, record);
+  }
+
+  async listPrRecords(): Promise<PrScanRecord[]> {
+    return [...this.prRecords.values()];
   }
 
   async getIssueRecord(issueKey: string): Promise<TrackedIssueRecord | null> {
@@ -317,6 +323,7 @@ export async function processPipeReport(
     workspace: report.workspace,
     repoSlug: report.repo_slug,
     prId: report.pr_id,
+    projectKey,
     fixVersion: report.fix_version ?? existingPr?.fixVersion,
     latestCommitHash: report.commit_hash,
     testsPassed: !testsFailed,

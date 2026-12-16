@@ -21,6 +21,7 @@ import {
   type PipeReportPayload,
   type VerifiedLoopStore,
 } from './engine/verified-loop.js';
+import { buildProjectOverview } from './engine/overview.js';
 import { sharedForgeJira, sharedForgeStore } from './storage/forge-store.js';
 
 // 1. Forge UI Resolver for Jira Project Page, Jira Issue Panel & Setup Page
@@ -29,8 +30,14 @@ const resolver = new ResolverCtor();
 
 resolver.define('getReleaseAssessment', async (req: any) => {
   const context = req.context as any;
-  const versionId = context?.extension?.version?.id || context?.extension?.version?.name || '2.4';
+  const versionId = context?.extension?.version?.id || context?.extension?.version?.name || '';
   return await assessReleaseActionHandler({ versionId });
+});
+
+resolver.define('getProjectOverview', async (req: any) => {
+  // The project comes from Jira's own context, never from the page.
+  const projectKey = (req.context as any)?.extension?.project?.key || '';
+  return await buildProjectOverview(projectKey, sharedForgeStore);
 });
 
 resolver.define('getIssueLoopStatus', async (req: any) => {

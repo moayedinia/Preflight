@@ -23,8 +23,39 @@ export async function assessReleaseActionHandler(payload: {
   projectKey?: string;
   pullRequests?: PullRequestMetadata[];
 }) {
-  const versionId = payload.versionId || "Release 2.4";
+  const versionId = (payload.versionId || '').trim();
+  if (!versionId) {
+    return { success: false, message: 'Provide the Jira Fix Version to assess.' };
+  }
   const loopStatus = await answerShipReadiness(versionId, sharedForgeStore);
+
+  // Without supplied pull requests, answer only from stored pipeline reports.
+  if (!payload.pullRequests) {
+    const scans = (await sharedForgeStore.listPrRecords()).filter(
+      (pr) => pr.fixVersion === versionId && (!payload.projectKey || pr.projectKey === payload.projectKey)
+    );
+    if (scans.length === 0 && loopStatus.totalBlockers === 0) {
+      return {
+        success: true,
+        release: versionId,
+        verdict: 'NOT_ASSESSED',
+        headline: `No Preflight scans have been received for ${versionId}, so it cannot be assessed yet.`,
+      };
+    }
+    const failing = scans.filter((pr) => pr.testStatus === 'failed' || !pr.testsPassed);
+    const ready = loopStatus.canShip && failing.length === 0;
+    const testNote = failing.length ? ` Tests are failing on ${failing.length} pull request(s).` : '';
+    return {
+      success: true,
+      release: versionId,
+      verdict: ready ? 'READY' : 'BLOCKED',
+      headline:
+        (loopStatus.totalBlockers ? loopStatus.summary : `No blockers found in ${scans.length} scanned pull request(s).`) + testNote,
+      verifiedFixLoop: { ...loopStatus, canShip: ready },
+      scannedPullRequests: scans.length,
+    };
+  }
+
   const { pullRequests, scoreReport } = await collectReleaseArtifacts(versionId, payload.pullRequests);
   const evaluation = evaluateReleaseRules(versionId, versionId, pullRequests, scoreReport);
 
@@ -67,19 +98,6 @@ export async function scanPrActionHandler(payload: {
   const prId = payload.pullRequestId || '';
   let diff = (payload.diffText || '').trim();
 
-  if (!diff && payload.workspace && payload.repositorySlug && prId) {
-    try {
-      const apiMod = await import('@forge/api');
-      const resp = await apiMod.default.asApp().requestBitbucket(
-        apiMod.route`/2.0/repositories/${payload.workspace}/${payload.repositorySlug}/pullrequests/${prId}/diff`
-      );
-      if (resp.ok) {
-        diff = await resp.text();
-      }
-    } catch {
-      // Handled below if diff remains empty
-    }
-  }
 
   if (!diff) {
     return {

@@ -4,7 +4,7 @@
  */
 
 import api, { route } from '@forge/api';
-import { kvs } from '@forge/kvs';
+import { kvs, WhereConditions } from '@forge/kvs';
 import type {
   JiraClientAdapter,
   LoopState,
@@ -21,6 +21,19 @@ export class ForgeVerifiedLoopStore implements VerifiedLoopStore {
 
   async savePrRecord(record: PrScanRecord): Promise<void> {
     await kvs.set(record.prKey, record);
+  }
+
+  async listPrRecords(): Promise<PrScanRecord[]> {
+    const records: PrScanRecord[] = [];
+    let cursor: string | undefined;
+    do {
+      let query = kvs.query().where('key', WhereConditions.beginsWith('pr:')).limit(100);
+      if (cursor) query = query.cursor(cursor);
+      const page = await query.getMany<PrScanRecord>();
+      records.push(...page.results.map((r) => r.value));
+      cursor = page.nextCursor;
+    } while (cursor);
+    return records;
   }
 
   async getIssueRecord(issueKey: string): Promise<TrackedIssueRecord | null> {

@@ -1,0 +1,126 @@
+modules:
+  jira:projectPage:
+    - key: preflight-project-check-panel
+      title: Preflight Verified Fix Loop
+      description: Enforces Verified Fix Loop release gates and provides Bitbucket
+        Pipelines setup
+      resource: main-ui
+      resolver:
+        function: release-panel-resolver
+
+  jira:issuePanel:
+    - key: preflight-issue-loop-panel
+      title: Preflight Verified Fix Loop
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      resource: main-ui
+      resolver:
+        function: release-panel-resolver
+
+  bitbucket:mergeCheck:
+    - key: preflight-verified-merge-check
+      name: Preflight Verified Fix Loop Gate
+      description: Blocks merge until all Red blockers are verified fixed and
+        repository tests pass.
+      function: merge-check-fn
+      triggers:
+        - on-code-pushed
+        - on-merge
+
+  webtrigger:
+    - key: preflight-pipe-intake
+      function: pipe-webtrigger-fn
+
+  rovo:agent:
+    - key: preflight-rovo-guardian
+      name: Preflight Guardian
+      description: Answers release readiness, issue verification, and scan scope
+        questions from the Verified Fix Loop store.
+      prompt: |
+        You are Preflight AI Code & Release Guardian.
+        You read directly from the Verified Fix Loop store populated by Bitbucket Pipelines.
+        When asked "Can we ship X?", use assess_release to check if all blockers are Verified fixed.
+        When asked "Is ISSUE-KEY really fixed?", use verify_issue to report the exact commit and fingerprint status.
+        When asked "What wasn't checked?", use explain_unchecked_scope to be transparent about MVP pipe boundaries.
+      actions:
+        - assess-release-action
+        - verify-issue-action
+        - explain-unchecked-scope-action
+
+  rovo:mcp:
+    - key: preflight-atlassian-mcp
+      name: Preflight MCP Toolset
+      tools:
+        - assess-release-action
+        - verify-issue-action
+        - explain-unchecked-scope-action
+
+  action:
+    - key: assess-release-action
+      function: assess-release-fn
+      name: assess_release
+      actionVerb: GET
+      description: Checks if a Fix Version can ship based on Verified Fix Loop blocker
+        records and release rules.
+      inputs:
+        versionId:
+          title: Fix Version
+          type: string
+          required: true
+          description: The Jira Fix Version ID or name to audit (e.g. 2.4)
+        projectKey:
+          title: Project Key
+          type: string
+          required: false
+          description: The Jira Project Key (e.g. SHOP)
+
+    - key: verify-issue-action
+      function: verify-issue-fn
+      name: verify_issue
+      actionVerb: GET
+      description: Checks whether a specific Jira blocker ticket is Verified fixed or
+        Failed with commit proof.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: The Jira issue key (e.g. SHOP-32)
+
+    - key: explain-unchecked-scope-action
+      function: explain-scope-fn
+      name: explain_unchecked_scope
+      actionVerb: GET
+      description: Explains what was checked by the Preflight pipe and what was
+        intentionally left out (e.g. runtime behaviour).
+
+  function:
+    - key: release-panel-resolver
+      handler: index.releasePanelResolver
+    - key: pipe-webtrigger-fn
+      handler: index.webTriggerHandler
+    - key: merge-check-fn
+      handler: index.mergeCheckHandler
+    - key: assess-release-fn
+      handler: index.assessReleaseAction
+    - key: verify-issue-fn
+      handler: index.verifyIssueAction
+    - key: explain-scope-fn
+      handler: index.explainUncheckedScopeAction
+
+resources:
+  - key: main-ui
+    path: static
+
+app:
+  id: ari:cloud:ecosystem::app/4022a9b2-612c-43bf-8859-990dbc7a6ce5
+  runtime:
+    name: nodejs22.x
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:pullrequest:bitbucket
+    - read:repository:bitbucket
+    - storage:app

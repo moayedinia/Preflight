@@ -1,0 +1,141 @@
+// Source for static/app.js. Rebuild with: npm run build:ui
+import { invoke, router, view } from '@forge/bridge';
+
+const $ = (id) => document.getElementById(id);
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function link(text, url) {
+  const a = el('a', '', text);
+  a.href = url;
+  a.addEventListener('click', (e) => {
+    e.preventDefault();
+    router.open(url);
+  });
+  return a;
+}
+
+function setBanner(kind, title, detail) {
+  $('banner').className = `banner ${kind}`;
+  $('banner-title').textContent = title;
+  $('banner-detail').textContent = detail;
+}
+
+function row(cells) {
+  const tr = el('tr');
+  for (const c of cells) {
+    const td = el('td');
+    td.append(c instanceof Node ? c : document.createTextNode(String(c ?? '')));
+    tr.append(td);
+  }
+  return tr;
+}
+
+const TESTS = { passed: ['ok', 'Passed'], failed: ['bad', 'Failed'], not_tested: ['neutral', 'No tests'] };
+const STATES = { Verified: 'ok', Failed: 'bad', Detected: 'warn' };
+
+async function copyText(text, button) {
+  const label = button.textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = 'Copied';
+  } catch {
+    button.textContent = 'Select the text and copy it';
+  }
+  setTimeout(() => { button.textContent = label; }, 2500);
+}
+
+function repairCell(prompt) {
+  if (!prompt) return '';
+  const details = el('details');
+  details.append(el('summary', '', 'Show'), el('pre', '', prompt));
+  const button = el('button', '', 'Copy');
+  button.addEventListener('click', () => copyText(prompt, button));
+  details.append(button);
+  return details;
+}
+
+function renderOverview(data) {
+  const hasScans = data.status !== 'no_scans';
+  if (!hasScans) {
+    setBanner('neutral', 'No scans yet',
+      `No Bitbucket Pipelines report has been received for ${data.projectKey || 'this project'}. Use the setup below to send the first one.`);
+  } else if (data.status === 'blocked') {
+    setBanner('bad', 'Not ready',
+      `${data.openBlockers} open blocker(s), ${data.failingTestRuns} pull request(s) with failing tests.`);
+  } else {
+    setBanner('ok', 'No open blockers',
+      `${data.verifiedBlockers} blocker(s) verified fixed across ${data.pullRequests.length} scanned pull request(s).`);
+  }
+
+  $('prs-card').hidden = !hasScans;
+  $('blockers-card').hidden = data.blockers.length === 0;
+  $('prs').replaceChildren(...data.pullRequests.map((pr) => {
+    const [cls, label] = TESTS[pr.testStatus] || ['neutral', pr.testStatus];
+    const name = `${pr.repoSlug} #${pr.prId}`;
+    const url = `https://bitbucket.org/${encodeURIComponent(pr.workspace)}/${encodeURIComponent(pr.repoSlug)}/pull-requests/${encodeURIComponent(pr.prId)}`;
+    return row([
+      pr.prId ? link(name, url) : pr.repoSlug,
+      pr.fixVersion || '-', pr.commit, el('span', `tag ${cls}`, label), pr.openBlockers,
+      new Date(pr.updatedAt).toLocaleString(),
+    ]);
+  }));
+  $('blockers').replaceChildren(...data.blockers.map((b) => row([
+    link(b.issueKey, `/browse/${encodeURIComponent(b.issueKey)}`),
+    b.rule, `${b.file}:${b.line}`, el('span', `tag ${STATES[b.state] || 'neutral'}`, b.state),
+    b.reason, repairCell(b.repairPrompt),
+  ])));
+}
+
+function renderSnippet(projectKey) {
+  $('snippet').textContent = `image: python:3.11-slim
+
+pipelines:
+  pull-requests:
+    '**':
+      - step:
+          name: Preflight Verified Fix Loop
+          script:
+            - pipe: docker://preflightdev/bitbucket-pipe:1.0.0
+              variables:
+                PREFLIGHT_WEBTRIGGER_URL: $PREFLIGHT_WEBTRIGGER_URL
+                PREFLIGHT_WEBHOOK_SECRET: $PREFLIGHT_WEBHOOK_SECRET
+                JIRA_PROJECT_KEY: "${projectKey || 'YOUR_PROJECT_KEY'}"
+                FIX_VERSION: "YOUR_FIX_VERSION"`;
+}
+
+async function load() {
+  $('refresh').disabled = true;
+  setBanner('neutral', 'Loading…', '');
+  try {
+    const context = await view.getContext();
+    const issueKey = context?.extension?.issue?.key;
+    if (issueKey) {
+      $('setup-card').hidden = true;
+      const res = await invoke('getIssueLoopStatus', { issueKey });
+      if (res?.found) setBanner(STATES[res.state] || 'neutral', `${issueKey}: ${res.state}`, res.summary);
+      else setBanner('neutral', 'Not tracked by Preflight', `No scan has reported a blocker for ${issueKey}.`);
+    } else {
+      const data = await invoke('getProjectOverview');
+      renderOverview(data);
+      renderSnippet(data.projectKey);
+    }
+  } catch (e) {
+    console.error('Preflight could not load its data', e);
+    $('prs-card').hidden = true;
+    $('blockers-card').hidden = true;
+    setBanner('bad', 'Could not load results', 'Select Refresh to try again. If it keeps failing, run "forge logs" for the app.');
+  } finally {
+    $('refresh').disabled = false;
+  }
+}
+
+$('refresh').addEventListener('click', load);
+$('copy-snippet').addEventListener('click', () => copyText($('snippet').textContent, $('copy-snippet')));
+renderSnippet('');
+load();
