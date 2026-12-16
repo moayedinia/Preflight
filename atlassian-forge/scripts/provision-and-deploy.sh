@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Official Codegeist 2026 Forge Provision, Deploy & Two-Product Install Script
+# Official Codegeist 2026 Forge Provision, Deploy & Jira Install Script
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -33,12 +33,7 @@ echo "6. Installing onto Jira Demo Site..."
 forge install --demo-site
 
 echo ""
-echo "7. Installing onto Bitbucket Shared Team Workspace..."
-echo "NOTE: Bitbucket Forge apps require a shared team workspace (not a personal workspace)."
-forge install -p bitbucket
-
-echo ""
-echo "8. Setting PREFLIGHT_WEBHOOK_SECRET..."
+echo "7. Setting PREFLIGHT_WEBHOOK_SECRET..."
 SECRET="$(openssl rand -hex 24)"
 forge variables set PREFLIGHT_WEBHOOK_SECRET "$SECRET"
 echo "Generated & saved PREFLIGHT_WEBHOOK_SECRET in Forge. Add the same secret to Bitbucket Pipelines!"

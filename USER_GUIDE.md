@@ -143,8 +143,8 @@ flowchart TD
     end
 
     subgraph "Inner Loop: Developer Gate (Route B)"
-        Dev["👨‍💻 Developer (Cursor / Claude Code)"] -->|Diff Scan / Repair| MCP["🔌 Atlassian MCP (rovo:mcp)"]
-        MCP -->|Inspect PR & Generate Fixes| ForgeEngine
+        Dev["👨‍💻 Developer (Cursor / Claude Code)"] -->|Check Fix / Release Status| MCP["🔌 Atlassian MCP (rovo:mcp)"]
+        MCP -->|Read Verified Fix Loop Records| ForgeEngine
     end
 
     subgraph "Engine & Core Rules"
@@ -164,14 +164,13 @@ flowchart TD
 
 2. **Rovo AI Code Guardian (`rovo:agent`):**
    - Interactive Rovo Agent available in Atlassian Chat.
-   - Answers release safety questions, audits linked PRs, explains failure consequences, and provides repair suggestions.
+   - Answers whether a release can ship, whether a blocker is really fixed, and what was not checked.
 
 3. **Atlassian Remote MCP Toolset (`rovo:mcp`):**
-   - Exposes 4 native actions to external developer tools (Claude Code, Cursor, Lovable):
-     - `assess_release`: Assesses Fix Version readiness across all linked PRs.
-     - `scan_pr`: Scans pull request diffs for AI code trailers and canonical defects.
-     - `explain_rule_failure`: Returns plain-English explanations, risk consequence, and severity justification.
-     - `get_repair_prompt`: Delivers copy-pasteable precision fix prompts.
+   - Exposes 3 read-only actions to external developer tools (Claude Code, Cursor, Lovable):
+     - `assess_release`: Checks whether a Fix Version can ship, based on its stored blocker records and scan results.
+     - `verify_issue`: Checks whether a Jira blocker is `Verified` or `Failed`, with commit proof.
+     - `explain_unchecked_scope`: Explains what the Preflight pipe checked and what it left out.
 
 4. **Zero-Thin-Wrapper Native Forge Engine:**
    - The defect registry, scoring system, and release policy engine are implemented natively in TypeScript on Forge (`atlassian-forge/src/engine/`).
@@ -184,13 +183,13 @@ cd atlassian-forge
 # 1. Install dependencies
 npm install
 
-# 2. Run accuracy benchmark tests
-node --experimental-strip-types --test src/tests/accuracy-benchmark.test.ts
+# 2. Run the tests, including the accuracy benchmark
+npm test
 
 # 3. Deploy to Atlassian Cloud
 forge deploy
 
-# 4. Install onto your Jira / Bitbucket site
+# 4. Install onto your Jira site
 forge install
 ```
 

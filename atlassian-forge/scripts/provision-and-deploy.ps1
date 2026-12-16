@@ -1,4 +1,4 @@
-# Official Codegeist 2026 Forge Provision, Deploy & Two-Product Install Script (Windows PowerShell)
+# Official Codegeist 2026 Forge Provision, Deploy & Jira Install Script (Windows PowerShell)
 $ErrorActionPreference = "Stop"
 
 Set-Location (Join-Path $PSScriptRoot "..")
@@ -27,11 +27,7 @@ forge deploy
 Write-Host "`n6. Installing onto Jira Demo Site..." -ForegroundColor Cyan
 forge install --demo-site
 
-Write-Host "`n7. Installing onto Bitbucket Shared Team Workspace..." -ForegroundColor Cyan
-Write-Host "NOTE: Bitbucket Forge apps require a shared team workspace (not a personal workspace)." -ForegroundColor Yellow
-forge install -p bitbucket
-
-Write-Host "`n8. Setting PREFLIGHT_WEBHOOK_SECRET..." -ForegroundColor Cyan
+Write-Host "`n7. Setting PREFLIGHT_WEBHOOK_SECRET..." -ForegroundColor Cyan
 $secret = [Convert]::ToBase64String((1..24 | ForEach-Object { Get-Random -Minimum 0 -Maximum 256 }))
 forge variables set PREFLIGHT_WEBHOOK_SECRET $secret
 Write-Host "Generated & saved PREFLIGHT_WEBHOOK_SECRET in Forge. Add the same secret to Bitbucket Pipelines!" -ForegroundColor Green

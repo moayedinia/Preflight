@@ -1056,18 +1056,17 @@
         <!-- 3. Forge Add-on Installation Guide -->
         <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
           <div class="flex items-center justify-between">
-            <h4 class="text-xs font-bold text-white">3. Install Forge Add-on Inside Jira &amp; Bitbucket</h4>
+            <h4 class="text-xs font-bold text-white">3. Install Forge Add-on Inside Jira</h4>
             <button type="button" onclick="copyForgeDeployCommands()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-[11px]">Copy Commands</button>
           </div>
-          <p class="text-[11px] text-slate-400">The Forge app lives inside Jira &amp; Bitbucket (Rovo Guardian, Jira Issue Panel, Bitbucket Merge Check). Run these commands once in <code>atlassian-forge/</code>:</p>
+          <p class="text-[11px] text-slate-400">The Forge app lives inside Jira (Rovo Guardian, Jira Project Page, Jira Issue Panel). The Bitbucket merge check is not active yet. Run these commands once in <code>atlassian-forge/</code>:</p>
           <pre id="hub-forge-commands" class="p-3 rounded-xl bg-slate-900 border border-slate-800 text-[11px] font-mono text-cyan-300 overflow-x-auto">cd atlassian-forge
 forge login
 forge site provision
 forge lint
 forge register
 forge deploy
-forge install --demo-site
-forge install -p bitbucket</pre>
+forge install --demo-site</pre>
         </div>
       </div>
 
@@ -1314,7 +1313,7 @@ forge install -p bitbucket</pre>
               <input type="text" id="settings-atlassian-mcp-url" placeholder="https://mcp.atlassian.com/v2/mcp" value="https://mcp.atlassian.com/v2/mcp" class="mt-1.5 w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
             </details>
             <div class="flex items-center justify-between pt-1">
-              <span id="atlassian-status-text" class="text-[10px] text-slate-500">Or install the Preflight Forge App once in Jira &amp; Bitbucket — zero tokens needed for teammates.</span>
+              <span id="atlassian-status-text" class="text-[10px] text-slate-500">Or install the Preflight Forge App once in Jira — zero tokens needed for teammates.</span>
               <button type="button" onclick="testAtlassianConnection()" id="btn-test-atlassian" class="px-2.5 py-1.5 bg-blue-900/50 hover:bg-blue-800/60 text-blue-200 border border-blue-500/30 rounded-lg text-[11px] font-medium transition-colors flex items-center gap-1 shrink-0">
                 <i data-lucide="activity" class="w-3 h-3"></i>
                 Connect &amp; Verify
