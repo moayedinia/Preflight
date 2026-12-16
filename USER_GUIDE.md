@@ -43,8 +43,8 @@ Preflight scans your entire codebase, calculates an instant **Ship Readiness Sco
 ### Launching the Stack:
 ```bash
 # 1. Clone the repository
-git clone https://github.com/mohamadreza1368/Vultr_Hackathon.git
-cd Vultr_Hackathon
+git clone https://github.com/moayedinia/Preflight.git
+cd Preflight
 
 # 2. Configure environment (optional: add your API key)
 cp .env.example .env
