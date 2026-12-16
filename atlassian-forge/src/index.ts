@@ -11,7 +11,7 @@ import {
   getRepairPromptActionHandler,
   verifyIssueActionHandler,
   explainUncheckedScopeActionHandler,
-} from './actions/rovo-actions.js';
+} from './actions/rovo-actions';
 import {
   buildPrKey,
   evaluateMergeCheck,
@@ -20,9 +20,9 @@ import {
   type JiraClientAdapter,
   type PipeReportPayload,
   type VerifiedLoopStore,
-} from './engine/verified-loop.js';
-import { buildProjectOverview } from './engine/overview.js';
-import { sharedForgeJira, sharedForgeStore } from './storage/forge-store.js';
+} from './engine/verified-loop';
+import { buildProjectOverview } from './engine/overview';
+import { sharedForgeJira, sharedForgeStore } from './storage/forge-store';
 
 // 1. Forge UI Resolver for Jira Project Page, Jira Issue Panel & Setup Page
 const ResolverCtor = (ResolverModule as any).default ?? ResolverModule;

@@ -13,8 +13,8 @@ import {
   type JiraClientAdapter,
   type LoopState,
   type PipeFinding,
-} from '../engine/verified-loop.js';
-import { mergeCheckHandler, handleMergeCheck, handleWebTrigger } from '../index.js';
+} from '../engine/verified-loop';
+import { mergeCheckHandler, handleMergeCheck, handleWebTrigger } from '../index';
 
 class MockJiraAdapter implements JiraClientAdapter {
   private counter = 30;

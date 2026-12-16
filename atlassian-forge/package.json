@@ -6,7 +6,8 @@
   "main": "src/index.ts",
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node --test dist/tests/*.test.js",
+    "test": "tsc --noEmit && npm run build:tests && node --test dist/tests/*.test.js",
+    "build:tests": "esbuild src/tests/*.test.ts --bundle --platform=node --format=esm --packages=external --outdir=dist/tests",
     "build:ui": "esbuild ui/main.js --bundle --minify --format=iife --target=es2020 --outfile=static/app.js"
   },
   "dependencies": {

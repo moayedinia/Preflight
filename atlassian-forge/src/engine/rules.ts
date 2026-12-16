@@ -3,8 +3,8 @@
  * Enforces company release policies for AI-written code on Jira Fix Versions and Pull Requests.
  */
 
-import { type ScoreReport } from './scoring.js';
-import { type DefectFinding } from './defect-registry.js';
+import { type ScoreReport } from './scoring';
+import { type DefectFinding } from './defect-registry';
 
 export interface PullRequestMetadata {
   id: string;

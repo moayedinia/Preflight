@@ -12,7 +12,7 @@ import type {
   PrScanRecord,
   TrackedIssueRecord,
   VerifiedLoopStore,
-} from '../engine/verified-loop.js';
+} from '../engine/verified-loop';
 
 export class ForgeVerifiedLoopStore implements VerifiedLoopStore {
   async getPrRecord(prKey: string): Promise<PrScanRecord | null> {

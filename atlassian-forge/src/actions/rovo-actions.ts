@@ -3,16 +3,16 @@
  * These actions power both Rovo Chat inside Atlassian and Claude Code / Cursor through Atlassian MCP.
  */
 
-import { getDefectById, scanDiffForDefects } from '../engine/defect-registry.js';
-import { calculateReadinessScore } from '../engine/scoring.js';
-import { evaluateReleaseRules, PullRequestMetadata } from '../engine/rules.js';
-import { collectReleaseArtifacts } from '../engine/release-pipeline.js';
+import { getDefectById, scanDiffForDefects } from '../engine/defect-registry';
+import { calculateReadinessScore } from '../engine/scoring';
+import { evaluateReleaseRules, PullRequestMetadata } from '../engine/rules';
+import { collectReleaseArtifacts } from '../engine/release-pipeline';
 import {
   answerIssueVerification,
   answerShipReadiness,
   answerUncheckedScope,
-} from '../engine/verified-loop.js';
-import { sharedForgeStore } from '../storage/forge-store.js';
+} from '../engine/verified-loop';
+import { sharedForgeStore } from '../storage/forge-store';
 
 /**
  * Action 1: assess_release

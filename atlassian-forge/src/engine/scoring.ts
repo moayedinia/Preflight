@@ -3,7 +3,7 @@
  * Strictly matches eval/run.mjs and defects/registry.json.
  */
 
-import { type DefectFinding, CANONICAL_DEFECTS } from './defect-registry.js';
+import { type DefectFinding, CANONICAL_DEFECTS } from './defect-registry';
 
 export type ReleaseVerdict = 'ready' | 'launch_with_care' | 'not_ready';
 

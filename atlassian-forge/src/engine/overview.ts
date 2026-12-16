@@ -3,7 +3,7 @@
  * With no reports it says so; it never substitutes sample data.
  */
 
-import type { PrScanRecord, TrackedIssueRecord, VerifiedLoopStore } from './verified-loop.js';
+import type { PrScanRecord, TrackedIssueRecord, VerifiedLoopStore } from './verified-loop';
 
 export type OverviewStatus = 'no_scans' | 'blocked' | 'clear';
 

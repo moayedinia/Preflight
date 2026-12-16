@@ -3,9 +3,9 @@
  * Resolves Jira Fix Version -> Linked Issues -> Bitbucket PRs -> Diffs with commit SHA caching.
  */
 
-import { PullRequestMetadata } from './rules.js';
-import { DefectFinding, scanDiffForDefects } from './defect-registry.js';
-import { calculateReadinessScore, ScoreReport } from './scoring.js';
+import { PullRequestMetadata } from './rules';
+import { DefectFinding, scanDiffForDefects } from './defect-registry';
+import { calculateReadinessScore, ScoreReport } from './scoring';
 
 export interface ReleasePipelineOptions {
   versionId: string;
