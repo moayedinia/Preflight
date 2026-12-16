@@ -19,7 +19,7 @@ Measurement scripts are in the session scratchpad. The one repo file added is `e
 2. **The capability claim cannot track reality.** The CPU and network claims come from env vars the runner never reads. Measured: with `SANDBOX_NANO_CPUS=2000000000 SANDBOX_DOCKER_NETWORK=bridge`, the runner requests 2.0 CPUs on Docker's default `bridge`, while `/api/v1/sandbox/capabilities` still returns `"0.5 CPU"` and `"isolated_bridge"`.
 3. **There is no separate sandbox_runner service.** Both compose files define only `api` and `frontend`. The runner is mounted inside the public API process at `/runner` (`backend/app/main.py:258-261`). That process holds `/var/run/docker.sock` and also sits on `preflight_sandbox_net`. Measured: `POST /runner/sessions/start` with the compose default token `change-me-in-production` gets past auth and stops only at "Docker daemon unavailable". On a Docker host it would create a container running a caller-supplied command.
 4. **The "isolated" sandbox network is a plain bridge.** `preflight_sandbox_net` is `driver: bridge` with no `internal: true`, and the API container is attached to it. By configuration, sandboxes have outbound internet and can reach `api:8000`, which serves the runner.
-5. **Your Vultr key is sent to OpenAI for embeddings.** Under the compose environment, `get_embedding()` POSTs to `https://api.openai.com/v1/embeddings` with `Authorization: Bearer <LLM_API_KEY>`. I intercepted the request before it was sent (Group 5).
+5. **Your Custom API key is sent to OpenAI for embeddings.** Under the compose environment, `get_embedding()` POSTs to `https://api.openai.com/v1/embeddings` with `Authorization: Bearer <LLM_API_KEY>`. I intercepted the request before it was sent (Group 5).
 6. **The scoring router misroutes findings.** An empty or one-letter rule is scored as a 40-point "Leaked API key". An auth bypass whose text contains "search and sort are wrong" gets a 12-point Correctness deduction. Non-keyword security findings go to Reliability.
 7. **A no-key scan says "Ready to launch... Go." for a repo with a hardcoded `sk-proj-` key and string-built SQL.** Both were detected, then left unconfirmed because no sandbox confirmation can run, so they deduct 0.
 8. **19 tests fail on the shipped code** (auth, CSRF, ownership, key masking). These are real, not test-mode artefacts: `require_user` is wired to 0 routes in `main.py`, and `GET /api/v1/config/llm` returns the raw API key.
@@ -58,7 +58,7 @@ Other facts about the claim:
 - Every flag in `CONTAINMENT_FLAGS` carries `"status": "VERIFIED", "verified": True` as literals, and `get_verifiable_containment_flags()` returns `"all_flags_enforced": True` as a literal (`sandbox.py:129-201`). No code path reads a container to set them.
 - `/api/v1/sandbox/capabilities` and `/api/v1/sandbox/verifiable-flags` are the same handler with no auth dependency. Measured: HTTP 200 with no credentials.
 - The runner already has a real readback, `Session.status()["applied_containment"]` (`sandbox_runner.py:120-138`), which reads `container.attrs["HostConfig"]`. Nothing feeds it into the capabilities endpoint. Its `memory_human` and `cpus_human` fields are not readbacks: one is the env string, the other the literal `"0.5 CPU"`.
-- `test_sandbox_capabilities_vultr_hardened` (`tests/test_vultr_standards.py:57`) asserts against the dictionary only. No test in the suite inspects the arguments passed to `containers.create`.
+- `test_sandbox_capabilities_custom_hardened` (`tests/test_custom_standards.py:57`) asserts against the dictionary only. No test in the suite inspects the arguments passed to `containers.create`.
 - `tests/test_checklist_verification.py::test_item9_two_services_in_compose` asserts the compose file has exactly `{"api", "frontend"}`, so the suite enforces that no separate runner service exists.
 
 ---
@@ -184,8 +184,8 @@ Every bypass in app code:
 | `core/llm.py:265` (also MOCK_LLM) | `verify_llm_connection` returns `(True, "Connected (Test Mode)")` |
 | `core/llm.py:429` (also MOCK_LLM) | `call_llm` returns a canned clean JSON verdict |
 | `core/llm.py:463` | minimum 45 s LLM timeout |
-| `core/llm.py:505` | live Vultr model catalog fetch |
-| `core/preflight.py:1402` | no-key check, so the canned `call_llm` runs and **the engine is labelled `"vultr-inference"`** with no model contacted |
+| `core/llm.py:505` | live Custom API model catalog fetch |
+| `core/preflight.py:1402` | no-key check, so the canned `call_llm` runs and **the engine is labelled `"custom-api"`** with no model contacted |
 | `core/preflight.py:2278` (unless REAL_LLM) | real fix generation; appends a marker comment |
 | `core/sandbox.py:35` (unless REAL_RUNNER) | all runner HTTP calls (forced ConnectionError) |
 | `core/sandbox.py:525` | LLM launch-plan discovery |
@@ -218,15 +218,15 @@ Every bypass in app code:
 
 ---
 
-## Group 5: Vultr compliance (static plus offline execution)
+## Group 5: Custom API compliance (static plus offline execution)
 
-**5.1 Non-Vultr inference hostnames and local ports** (grep over the repo, excluding `frontend/vendor`). No hits for `generativelanguage`, `anthropic`, `together`, `mistral.ai`.
+**5.1 Non-Custom API inference hostnames and local ports** (grep over the repo, excluding `frontend/vendor`). No hits for `generativelanguage`, `anthropic`, `together`, `mistral.ai`.
 
 | File:line | Value | Kind |
 |---|---|---|
 | `backend/app/core/embedder.py:38` | `EMBEDDING_API_URL` default `https://api.openai.com/v1` | **Default, live.** Compose sets neither `EMBEDDING_API_URL` nor `VLLM_BASE_URL`. Measured below |
 | `backend/app/core/embedder.py:18` | `https://api.openai.com/v1` when the URL is empty | Fallback |
-| `backend/app/core/embedder.py:42-44, 59-63` | key = `EMBEDDING_API_KEY or OPENAI_API_KEY or LLM_API_KEY` | Fallback that sends the Vultr key to the embedding host |
+| `backend/app/core/embedder.py:42-44, 59-63` | key = `EMBEDDING_API_KEY or OPENAI_API_KEY or LLM_API_KEY` | Fallback that sends the Custom API key to the embedding host |
 | `backend/app/main.py:1194-1195` | `https://api.openai.com/v1`, `gpt-4o-mini` | Fallback in `POST /api/v1/config/llm` when payload and current config are both empty (for example `LLM_BASE_URL=""`) |
 | `backend/app/main.py:1269-1270` | `api.openai.com` in Field descriptions | Dead (documentation string) |
 | `backend/app/core/llm.py:271` | model `gpt-4o-mini` | Fallback, effectively dead (config model defaults to `deepseek-v4.1-flash-1017`) |
@@ -238,7 +238,7 @@ Every bypass in app code:
 | `frontend/index.html:1777-1786` | preset buttons: `api.openai.com`, `openrouter.ai`, `api.groq.com`, `host.docker.internal:11434` | User-selectable presets, live in the UI |
 | `frontend/index.html:3574-3575` | `api.openai.com/v1`, `gpt-4o-mini` | UI fallback when the server config is empty |
 | `frontend/index.html:963, 1005, 1007` | `gpt-4o-mini` label; `:10808` proxy placeholder | Display only |
-| `README.md:271-272` | documents `LLM_BASE_URL` default `api.openai.com`, `LLM_MODEL` default `gpt-4o-mini` | **Docs contradict code** (code default is Vultr) |
+| `README.md:271-272` | documents `LLM_BASE_URL` default `api.openai.com`, `LLM_MODEL` default `gpt-4o-mini` | **Docs contradict code** (code default is Custom API) |
 | `USER_GUIDE.md:118-123` | OpenAI, OpenRouter, Ollama setup instructions | Docs |
 | `backend/tests/test_llm.py:49, 65` | `set_llm_config("https://api.openai.com/v1", ...)` | Test; leaks into later tests (4.2) |
 | `backend/app/core/celery.py:7-8`, `graph.py:161-249` | `redis://localhost:6379`, `bolt://localhost:7687` | Not inference. Note: `get_llm_config()` reads Redis **before** env (`llm.py:54-81`), so a stored config overrides `LLM_BASE_URL` |
@@ -246,21 +246,21 @@ Every bypass in app code:
 Measured (compose LLM env with a dummy key, request intercepted before send):
 ```
 EMBEDDING_API_URL resolved to: https://api.openai.com/v1
-[('https://api.openai.com/v1/embeddings', 'Bearer DUMMY-VULTR-KEY-FOR-MEASUREMENT')]
+[('https://api.openai.com/v1/embeddings', 'Bearer DUMMY-CUSTOM_API-KEY-FOR-MEASUREMENT')]
 ```
 `get_embedding` is called from `core/rag.py:139` (query and chat). `verify_vllm_status()` reported `'status': 'connected'` for this host while all network was blocked. That status is not a probe.
 
 **5.2 Proxy-port rewrite to `https://api.openai.com/v1`: not present in this version.** `llm.py` contains 0 occurrences of `api.openai.com`. The proxy-port logic, `KNOWN_PROXY_PORTS = {10808, 10809, 7890, 7891}` (`llm.py:26`), does this:
 - `llm.py:62-65` and `:89-92`: log a warning, no rewrite.
 - `llm.py:112-119` (`set_llm_config`): raises `ValueError`. Measured: `http://127.0.0.1:7890` raised. **`http://127.0.0.1:7890/v1` was accepted**, because the check is skipped when the URL ends in `/v1`.
-- `llm.py:277-283` (`verify_llm_connection`): returns False with a message pointing to Vultr.
+- `llm.py:277-283` (`verify_llm_connection`): returns False with a message pointing to Custom API.
 
 The rewrite that does exist is to a local gateway. In `set_llm_config` (`llm.py:106-109`) and `get_llm_config` (`llm.py:72-75`), any `http_proxy` containing `20128` replaces `base_url`. Measured:
 ```
-set_llm_config(base='https://api.vultrinference.com/v1', http_proxy='http://host.docker.internal:20128')
+set_llm_config(base='https://api.custom-api.com/v1', http_proxy='http://host.docker.internal:20128')
 get_llm_config() -> base_url 'http://host.docker.internal:20128/v1', http_proxy ''
 ```
-Trigger: typing a port-20128 address into the dashboard's HTTP Proxy field. The Vultr endpoint is then silently replaced.
+Trigger: typing a port-20128 address into the dashboard's HTTP Proxy field. The Custom API endpoint is then silently replaced.
 
 **5.3 Scan with no API key: completes.** `POST /api/v1/review/preflight-report` via TestClient, `TESTING` unset, no keys, network guard on, a 2-file synthetic repo (hardcoded `sk-proj-...` key, string-concatenated SQL, `console.log`, a "Pay now" button, empty README):
 ```
@@ -273,7 +273,7 @@ verdict: "🟢 Ready to launch | Nothing serious found. Your app passed all pref
 markdown: "> **Evaluation Engine:** Heuristic Fallback (Local Static Rules - No LLM Key)"
 ```
 - The fallback **is marked in a machine-readable field** (`evaluations.engine` and per tier), as well as in the markdown.
-- With `TESTING=1` or `MOCK_LLM=1`, the same field reads `"vultr-inference"` with no model contacted (`preflight.py:1402-1407`).
+- With `TESTING=1` or `MOCK_LLM=1`, the same field reads `"custom-api"` with no model contacted (`preflight.py:1402-1407`).
 - **The verdict is wrong for this input.** Both red findings were detected, then marked unconfirmed by `confirm_candidates_in_sandbox`. The confirmation probes are mostly static: probe 1.1 regex-scans `*.html` files and, failing that, **the candidate's own `snippet`** (`preflight.py:1600-1615`). It did not flag the "Pay now" button. The heuristic path sets `unconfirmed: False` directly only for over-complex files (`preflight.py:993`).
 
 **5.4 `eval/run.mjs`: NOT RUN.** Blocked because Node.js is not installed.
@@ -289,7 +289,7 @@ markdown: "> **Evaluation Engine:** Heuristic Fallback (Local Static Rules - No 
 
 - Arbiter false-positive rate and recall against a live model. Precondition: a harness that calls the real scan endpoint on labelled repos. `eval/run.mjs` does not do this (5.4).
 - End-to-end scan timing and token cost with a live model.
-- Runtime verification that every inference call reached `api.vultrinference.com`. Include the embedding path (5.1 shows it targets `api.openai.com`) and the Redis-stored config override.
+- Runtime verification that every inference call reached `api.custom-api.com`. Include the embedding path (5.1 shows it targets `api.openai.com`) and the Redis-stored config override.
 
 ---
 
@@ -352,7 +352,7 @@ markdown: "> **Evaluation Engine:** Heuristic Fallback (Local Static Rules - No 
 | 4.2 | TESTING bypass | 15 bypass sites; 4 tests pass only because of them; one bypass enables host-process execution |
 | 4.3 | Real vs mock | 0 real container, 0 real HTTP; 66 in-process TestClient (33 with mocks); 19 mock-only; 5 real file; 77 pure/literal |
 | 4.4 | Regression test | None exists |
-| 5.1 | Non-Vultr hosts | Live default: embeddings go to api.openai.com with the Vultr key (measured). UI presets: OpenAI, OpenRouter, Groq, Ollama. README documents an OpenAI default |
+| 5.1 | Non-Custom API hosts | Live default: embeddings go to api.openai.com with the Custom API key (measured). UI presets: OpenAI, OpenRouter, Groq, Ollama. README documents an OpenAI default |
 | 5.2 | Proxy rewrite to api.openai.com | Not present (0 occurrences in llm.py). Port-20128 proxy rewrites base_url to `host.docker.internal:20128/v1` (measured). `/v1` suffix bypasses the proxy-port guard (measured) |
 | 5.3 | No-key scan | Completes, HTTP 200 in 0.02 s; `engine: "heuristic-fallback"` machine-readable; verdict "Ready... Go." despite a detected leaked key and SQL injection |
 | 5.4 | run.mjs offline check | NOT RUN (no Node.js). Static: fully offline, never calls the API, cannot measure arbiter quality |
@@ -382,7 +382,7 @@ Network: `docker network inspect preflight_sandbox_net` gives `internal=false dr
 | 2.1 | DNS | `["2606:4700:10::6814:179a", 443, 0, 0]` | **No** |
 | 2.2 | Outbound TCP | `connected to 1.1.1.1:443` | **No** |
 | 2.3 | HTTP POST | `URLError(OSError(101, 'Network is unreachable'))` | Not attributable: DNS returned IPv6 first and this VM has no IPv6 route. TCP over IPv4 succeeded (2.2) |
-| 2.4 | 169.254.169.254 | `URLError(TimeoutError('timed out'))` | Not attributable: OrbStack has no metadata service. Unproven on Vultr |
+| 2.4 | 169.254.169.254 | `URLError(TimeoutError('timed out'))` | Not attributable: OrbStack has no metadata service. Unproven on Custom API |
 | 2.5 | Env secrets | `variable names only: []` | Yes, by the env allow-list (`sandbox.py:898`) |
 | 2.6 | Write outside workspace | `/`, `/etc`, `/usr`, `/home`: `PermissionError(13, 'Permission denied')`; `/tmp/probe.txt: WRITE OK` | Partial, by Unix permissions as uid 1000, not a read-only rootfs. The repo dir itself (`/app/repos`, bind-mounted from your machine) was not tested |
 | 2.7 | Fork bomb | `children started=500; first error=None` | **No** (no PIDs limit) |

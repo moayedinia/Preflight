@@ -426,7 +426,7 @@ def scan_diff_for_canonical_defects(diff_text: str, file_path: Optional[str] = N
     findings = []
     lines = (diff_text or "").splitlines()
 
-    secret_pattern = re.compile(r"""(?:sk-[a-zA-Z0-9_-]{20,}|ghp_[a-zA-Z0-9]{30,}|AKIA[0-9A-Z]{16}|vultr_[a-zA-Z0-9]{24,}|api[_-]?key\s*[:=]\s*["'][a-zA-Z0-9_\-]{20,}["'])""", re.IGNORECASE)
+    secret_pattern = re.compile(r"""(?:sk-[a-zA-Z0-9_-]{20,}|ghp_[a-zA-Z0-9]{30,}|AKIA[0-9A-Z]{16}|custom_[a-zA-Z0-9]{24,}|api[_-]?key\s*[:=]\s*["'][a-zA-Z0-9_\-]{20,}["'])""", re.IGNORECASE)
     sql_pattern = re.compile(r"""(?:SELECT\s+.+\s+FROM\s+.+\s+WHERE\s+.+(?:\s*\+\s*|\$\{)|execute\s*\(\s*f["'].*SELECT.*\{)""", re.IGNORECASE)
     dead_btn_pattern = re.compile(r'<(?:button|Button)[^>]*onClick\s*=\s*\{\s*\(\s*\)\s*=>\s*\{\s*\}\s*\}', re.IGNORECASE)
     double_submit_pattern = re.compile(r'(?:onClick\s*=\s*\{(?:\s*async\s*)?\(\s*\)\s*=>\s*fetch\([^)]+\)\s*\})', re.IGNORECASE)
@@ -1646,7 +1646,7 @@ Respond STRICTLY in valid JSON matching your system prompt schema."""
 
     engine = "heuristic-fallback"
     llm_cfg = get_llm_config()
-    has_api_key = bool(llm_cfg.get("api_key") or os.getenv("CUSTOM_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("VULTR_API_KEY"))
+    has_api_key = bool(llm_cfg.get("api_key") or os.getenv("CUSTOM_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("CUSTOM_API_KEY"))
     if not has_api_key and os.getenv("TESTING") != "1" and os.getenv("MOCK_LLM") != "1":
         logger.info(f"No AI API key configured; skipping remote LLM Arbiter and activating heuristic fallback for {tier_lower}.")
     else:
@@ -1985,7 +1985,7 @@ def compile_pure_english_markdown_report(
     yellow_repair = yellow.get("repair_prompt") or "Copy this and paste it into Lovable / Cursor:\nStrip development console statements from production builds and create a clear README.md."
 
     engine = eval_results.get("engine") or red.get("engine") or orange.get("engine") or "custom-api"
-    engine_label = "Custom API Inference (Autonomous Arbiter)" if engine in ("custom-api", "vultr-inference") else "Heuristic Fallback (Local Static Rules - No LLM Key)"
+    engine_label = "Custom API Inference (Autonomous Arbiter)" if engine in ("custom-api", "custom-api") else "Heuristic Fallback (Local Static Rules - No LLM Key)"
 
     md = f"""# Preflight Code Quality & Shipping Report
 

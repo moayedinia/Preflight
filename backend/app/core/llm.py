@@ -67,7 +67,7 @@ def get_llm_config() -> dict:
                 if not cfg.get("model"):
                     cfg["model"] = (os.getenv("LLM_MODEL") or "").strip() or DEFAULT_LLM_MODEL
                 if not cfg.get("api_key"):
-                    cfg["api_key"] = (os.getenv("CUSTOM_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("JUDGE_LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("VULTR_INFERENCE_API_KEY") or os.getenv("VULTR_API_KEY") or "").strip()
+                    cfg["api_key"] = (os.getenv("CUSTOM_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("JUDGE_LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or "").strip()
                     if cfg["api_key"]:
                         cfg["base_url"] = normalize_llm_base_url(DEFAULT_LLM_BASE_URL)
                         cfg["model"] = DEFAULT_LLM_MODEL
@@ -97,7 +97,7 @@ def get_llm_config() -> dict:
     return {
         "base_url": clean_env_base,
         "model": (os.getenv("LLM_MODEL") or "").strip() or DEFAULT_LLM_MODEL,
-        "api_key": (os.getenv("CUSTOM_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("JUDGE_LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or os.getenv("VULTR_INFERENCE_API_KEY") or os.getenv("VULTR_API_KEY") or "").strip(),
+        "api_key": (os.getenv("CUSTOM_API_KEY") or os.getenv("LLM_API_KEY") or os.getenv("JUDGE_LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or "").strip(),
         "http_proxy": env_proxy
     }
 
@@ -546,8 +546,8 @@ def call_llm(prompt: str, system_prompt: str = "", timeout: int = 120, max_token
     config = get_llm_config()
     api_key = (
         config.get("api_key")
-        or os.getenv("VULTR_INFERENCE_API_KEY")
-        or os.getenv("VULTR_API_KEY")
+        or os.getenv("CUSTOM_API_KEY")
+        or os.getenv("CUSTOM_API_KEY")
         or os.getenv("LLM_API_KEY")
         or os.getenv("OPENAI_API_KEY")
         or ""
@@ -701,7 +701,7 @@ CUSTOM_DEFAULT_MODELS: List[Dict[str, Any]] = [
 ]
 
 # Backward-compatibility alias
-VULTR_DEFAULT_MODELS = CUSTOM_DEFAULT_MODELS
+CUSTOM_API_DEFAULT_MODELS = CUSTOM_DEFAULT_MODELS
 
 
 def fetch_custom_api_models(api_key: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -749,4 +749,4 @@ def fetch_custom_api_models(api_key: Optional[str] = None) -> List[Dict[str, Any
 
 
 # Backward-compatibility alias
-fetch_vultr_inference_models = fetch_custom_api_models
+fetch_custom_api_models = fetch_custom_api_models

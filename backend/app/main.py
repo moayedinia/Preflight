@@ -1334,7 +1334,6 @@ def test_llm_connection_get():
 # ==================== CUSTOM API INFERENCE & MODELS ====================
 @app.get("/api/v1/config/custom-models", dependencies=[Depends(verify_api_key)])
 @app.get("/api/v1/config/models", dependencies=[Depends(verify_api_key)])
-@app.get("/api/v1/config/vultr-models", dependencies=[Depends(verify_api_key)])  # Backward-compatibility alias
 def get_custom_models_endpoint(api_key: Optional[str] = None):
     """Retrieves live model catalog from the configured Custom API endpoint."""
     from app.core.llm import fetch_custom_api_models, get_llm_config

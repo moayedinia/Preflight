@@ -1893,10 +1893,10 @@ Click "Run Preflight Review" to read the entire codebase and generate comprehens
       const b = document.getElementById('settings-base-url');
       const m = document.getElementById('settings-model');
       const k = document.getElementById('settings-api-key');
-      if (name === 'customapi' || name === 'vultr') {
-        if (b) b.value = 'https://openrouter.ai/api/v1';
-        if (m) m.value = 'deepseek/deepseek-v4.1-flash';
-        fetchCustomModelsList();
+      if (name === "customapi") {
+        if (b) b.value = "";
+        if (m) m.value = "";
+        if (k) k.focus();
       } else if (name === 'openai') {
         if (b) b.value = 'https://api.openai.com/v1';
         if (m) m.value = 'gpt-4o-mini';
@@ -3900,7 +3900,7 @@ Please update the code accordingly. Then come back and run Preflight again to ch
         }
 
         // Auto-fetch models if not yet loaded
-        const datalist = (document.getElementById('custom-models-list') || document.getElementById('vultr-models-list'));
+        const datalist = (document.getElementById('custom-models-list') || document.getElementById('custom-models-list'));
         if (datalist && datalist.children.length === 0) {
           fetchCustomModelsList(false);
         }
@@ -3909,11 +3909,11 @@ Please update the code accordingly. Then come back and run Preflight again to ch
       }
     }
 
-    const fetchVultrModelsList = (...args) => fetchCustomModelsList(...args);
+    const fetchCustomApiModelsList = (...args) => fetchCustomModelsList(...args);
     async function fetchCustomModelsList(showFeedback = true) {
-      const btn = (document.getElementById('btn-fetch-models') || document.getElementById('btn-fetch-vultr-models'));
-      const counter = (document.getElementById('custom-models-counter') || document.getElementById('vultr-models-counter'));
-      const datalist = (document.getElementById('custom-models-list') || document.getElementById('vultr-models-list'));
+      const btn = (document.getElementById('btn-fetch-models') || document.getElementById('btn-fetch-custom-models'));
+      const counter = (document.getElementById('custom-models-counter') || document.getElementById('custom-models-counter'));
+      const datalist = (document.getElementById('custom-models-list') || document.getElementById('custom-models-list'));
       const k = document.getElementById('settings-api-key');
       const apiKey = k ? k.value.trim() : '';
 
