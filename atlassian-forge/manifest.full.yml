@@ -115,6 +115,13 @@ app:
   id: ari:cloud:ecosystem::app/4022a9b2-612c-43bf-8859-990dbc7a6ce5
   runtime:
     name: nodejs22.x
+  rovo:
+    tag: pflight
+    description: Release readiness and verified-fix status for Jira blockers
+    keywords:
+      - release-readiness
+      - fix-verification
+      - blockers
 
 permissions:
   scopes:
