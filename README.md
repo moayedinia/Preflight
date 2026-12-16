@@ -32,7 +32,7 @@ Preflight has two separate interfaces — **the Forge add-on does not appear on 
 
 | Where you look | What you see | Requirement |
 | :--- | :--- | :--- |
-| **Jira Project Sidebar** (`Apps` / `Preflight Verified Fix Loop`) | Release gate overview, 3-state loop status, and Bitbucket Pipelines setup snippet (`jira:projectPage`) | Run `forge deploy` + `forge install --demo-site` |
+| **Jira Project Page** (open a project → **More** tab → **Preflight Verified Fix Loop**) | Release gate overview, 3-state loop status, this site's webhook address, and the Bitbucket Pipelines setup snippet (`jira:projectPage`) | Run `forge deploy` + `forge install --demo-site` |
 | **Jira Issue View** (panel inside any Bug/Issue) | Blocker lifecycle (`Detected` / `Verified` / `Failed`), PR link, and commit proof (`jira:issuePanel`) | Run `forge deploy` + `forge install --demo-site` |
 | **Atlassian Rovo Chat** (`Preflight Guardian`) | Answers *"Can we ship 2.4?"*, *"Is SHOP-32 really fixed?"*, and *"What wasn't checked?"* (`rovo:agent` & `rovo:mcp`) | Included in the Jira Forge install |
 | **Bitbucket Pull Request** (Code Insights) | Scan report with line annotations | Add the Preflight pipe to `bitbucket-pipelines.yml` |
@@ -92,7 +92,7 @@ forge variables set PREFLIGHT_WEBHOOK_SECRET <your-random-secret>
 
 ### 2. Configure Bitbucket Pipelines
 1. Add two secured repository/workspace Pipelines variables:
-   - `PREFLIGHT_WEBTRIGGER_URL` (from your Forge installation)
+   - `PREFLIGHT_WEBTRIGGER_URL` (copy it from the Preflight page in Jira: open a project → **More** → **Preflight Verified Fix Loop**)
    - `PREFLIGHT_WEBHOOK_SECRET` (matching your Forge variable)
 2. Add the pipe step **after** your dependency install step in `bitbucket-pipelines.yml`:
 ```yaml
