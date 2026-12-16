@@ -29,3 +29,4 @@ td { overflow-wrap: anywhere; }
 .neutral { background: #f1f2f4; color: #172b4d; }
 pre { margin: 8px 0; padding: 12px; overflow-x: auto; border-radius: 4px; background: #f7f8f9; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
 code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+.offscreen { position: fixed; top: 0; left: -9999px; }

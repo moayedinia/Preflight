@@ -39,14 +39,32 @@ function row(cells) {
 const TESTS = { passed: ['ok', 'Passed'], failed: ['bad', 'Failed'], not_tested: ['neutral', 'No tests'] };
 const STATES = { Verified: 'ok', Failed: 'bad', Detected: 'warn' };
 
+function copyWithSelection(text) {
+  const area = el('textarea', 'offscreen');
+  area.value = text;
+  area.readOnly = true;
+  document.body.append(area);
+  area.select();
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
+}
+
 async function copyText(text, button) {
   const label = button.textContent;
+  let copied = false;
   try {
     await navigator.clipboard.writeText(text);
-    button.textContent = 'Copied';
+    copied = true;
   } catch {
-    button.textContent = 'Select the text and copy it';
+    copied = copyWithSelection(text); // Jira's frame can refuse the clipboard API.
+    button.focus();
   }
+  button.textContent = copied ? 'Copied' : 'Select the text and copy it';
   setTimeout(() => { button.textContent = label; }, 2500);
 }
 
