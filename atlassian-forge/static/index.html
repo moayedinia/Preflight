@@ -32,7 +32,11 @@
   </section>
 
   <section class="card" id="setup-card">
-    <div class="card-head"><h3>Bitbucket Pipelines setup</h3><button id="copy-snippet">Copy</button></div>
+    <h3>Bitbucket Pipelines setup</h3>
+    <div class="card-head"><h4>Webhook address for this Jira site</h4><button id="copy-webhook" disabled>Copy</button></div>
+    <p class="muted">Use this as the value of <code>PREFLIGHT_WEBTRIGGER_URL</code>.</p>
+    <pre id="webhook-url" aria-live="polite">Loading…</pre>
+    <div class="card-head"><h4>Pipeline step</h4><button id="copy-snippet">Copy</button></div>
     <p class="muted">Add <code>PREFLIGHT_WEBTRIGGER_URL</code> and <code>PREFLIGHT_WEBHOOK_SECRET</code> (secured) as repository variables, then add this to <code>bitbucket-pipelines.yml</code>.</p>
     <pre id="snippet"></pre>
   </section>

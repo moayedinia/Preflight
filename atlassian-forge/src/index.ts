@@ -3,6 +3,7 @@
  * Verified Fix Loop + Release Check + Rovo Agent & Remote MCP.
  */
 
+import { webTrigger } from '@forge/api';
 import ResolverModule from '@forge/resolver';
 import {
   assessReleaseActionHandler,
@@ -38,6 +39,11 @@ resolver.define('getProjectOverview', async (req: any) => {
   // The project comes from Jira's own context, never from the page.
   const projectKey = (req.context as any)?.extension?.project?.key || '';
   return await buildProjectOverview(projectKey, sharedForgeStore);
+});
+
+// Each Jira site has its own webhook address, so the page asks Forge for it.
+resolver.define('getWebhookUrl', async () => {
+  return { url: await webTrigger.getUrl('preflight-pipe-intake') };
 });
 
 resolver.define('getIssueLoopStatus', async (req: any) => {

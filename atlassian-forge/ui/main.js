@@ -109,6 +109,20 @@ pipelines:
                 FIX_VERSION: "YOUR_FIX_VERSION"`;
 }
 
+async function loadWebhookUrl() {
+  $('copy-webhook').disabled = true;
+  $('webhook-url').textContent = 'Loading…';
+  try {
+    const { url } = await invoke('getWebhookUrl');
+    if (!url) throw new Error('Forge returned no address');
+    $('webhook-url').textContent = url;
+    $('copy-webhook').disabled = false;
+  } catch (e) {
+    console.error('Preflight could not load the webhook address', e);
+    $('webhook-url').textContent = 'Could not load the address. Select Refresh to try again.';
+  }
+}
+
 async function load() {
   $('refresh').disabled = true;
   setBanner('neutral', 'Loading…', '');
@@ -121,6 +135,7 @@ async function load() {
       if (res?.found) setBanner(STATES[res.state] || 'neutral', `${issueKey}: ${res.state}`, res.summary);
       else setBanner('neutral', 'Not tracked by Preflight', `No scan has reported a blocker for ${issueKey}.`);
     } else {
+      loadWebhookUrl(); // Runs on its own, so a failure here never hides the results.
       const data = await invoke('getProjectOverview');
       renderOverview(data);
       renderSnippet(data.projectKey);
@@ -136,6 +151,7 @@ async function load() {
 }
 
 $('refresh').addEventListener('click', load);
+$('copy-webhook').addEventListener('click', () => copyText($('webhook-url').textContent, $('copy-webhook')));
 $('copy-snippet').addEventListener('click', () => copyText($('snippet').textContent, $('copy-snippet')));
 renderSnippet('');
 load();
