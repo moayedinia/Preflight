@@ -119,12 +119,12 @@ pipelines:
       - step:
           name: Preflight Verified Fix Loop
           script:
-            - pipe: docker://preflightdev/bitbucket-pipe:1.0.0
-              variables:
-                PREFLIGHT_WEBTRIGGER_URL: $PREFLIGHT_WEBTRIGGER_URL
-                PREFLIGHT_WEBHOOK_SECRET: $PREFLIGHT_WEBHOOK_SECRET
-                JIRA_PROJECT_KEY: "${projectKey || 'YOUR_PROJECT_KEY'}"
-                FIX_VERSION: "YOUR_FIX_VERSION"`;
+            # Install your project's dependencies first, so its tests can run
+            - pip install --quiet requests pytest
+            - python -c "from urllib.request import urlretrieve; urlretrieve('https://raw.githubusercontent.com/moayedinia/Preflight/ba7ffcb22489e7c7554493534e21f1f87f3e88a7/bitbucket-pipe/pipe.py', '/tmp/preflight_pipe.py')"
+            - export JIRA_PROJECT_KEY="${projectKey || 'YOUR_PROJECT_KEY'}"
+            - export FIX_VERSION="YOUR_FIX_VERSION"
+            - python /tmp/preflight_pipe.py`;
 }
 
 async function loadWebhookUrl() {

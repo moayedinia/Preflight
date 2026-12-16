@@ -94,14 +94,14 @@ forge variables set PREFLIGHT_WEBHOOK_SECRET <your-random-secret>
 1. Add two secured repository/workspace Pipelines variables:
    - `PREFLIGHT_WEBTRIGGER_URL` (copy it from the Preflight page in Jira: open a project → **More** → **Preflight Verified Fix Loop**)
    - `PREFLIGHT_WEBHOOK_SECRET` (matching your Forge variable)
-2. Add the pipe step **after** your dependency install step in `bitbucket-pipelines.yml`:
+2. Add these lines to the `script` of a pull request step in `bitbucket-pipelines.yml`, **after** your dependency install step. The step needs Python 3 (for example `image: python:3.11-slim`). It downloads the pipe from this repository at a fixed commit, and Bitbucket passes in the two variables above:
 ```yaml
-- pipe: docker://preflightdev/bitbucket-pipe:1.0.0
-  variables:
-    PREFLIGHT_WEBTRIGGER_URL: $PREFLIGHT_WEBTRIGGER_URL
-    PREFLIGHT_WEBHOOK_SECRET: $PREFLIGHT_WEBHOOK_SECRET
-    JIRA_PROJECT_KEY: "SHOP"
-    FIX_VERSION: "2.4"
+# Install your project's dependencies first, so its tests can run
+- pip install --quiet requests pytest
+- python -c "from urllib.request import urlretrieve; urlretrieve('https://raw.githubusercontent.com/moayedinia/Preflight/ba7ffcb22489e7c7554493534e21f1f87f3e88a7/bitbucket-pipe/pipe.py', '/tmp/preflight_pipe.py')"
+- export JIRA_PROJECT_KEY="SHOP"
+- export FIX_VERSION="2.4"
+- python /tmp/preflight_pipe.py
 ```
 
 ---

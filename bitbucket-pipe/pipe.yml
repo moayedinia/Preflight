@@ -1,5 +1,5 @@
 name: Preflight Verified Fix Loop
-image: preflightdev/bitbucket-pipe:1.0.0
+image: preflightdev/bitbucket-pipe:1.0.0 # Not published. Use the pipeline step in README.md, which runs pipe.py directly.
 description: Scans PR changes for P0 Red blockers, runs repository tests (place after your dependency install step), posts Code Insights annotations, and reports fingerprinted results to the Preflight Forge app.
 repository: https://github.com/moayedinia/Preflight
 maintainer:

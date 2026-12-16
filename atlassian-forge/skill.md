@@ -31,5 +31,5 @@ Connect your AI coding assistant (Cursor, Claude Code, Windsurf, or Antigravity)
 
 1. Before pushing a fix for a Jira blocker (e.g., `SHOP-32`), call `verify_issue` to see the exact failing file, line, and reason.
 2. Apply the minimal fix in the codebase without introducing a new Red blocker in the same file.
-3. Push to the Bitbucket PR so Bitbucket Pipelines runs `preflightdev/bitbucket-pipe`.
+3. Push to the Bitbucket PR so Bitbucket Pipelines runs the Preflight pipe (`bitbucket-pipe/pipe.py`).
 4. Call `verify_issue` again to confirm `SHOP-32` transitioned to **`Verified`**, then call `assess_release` to confirm the Fix Version is ready to ship.
