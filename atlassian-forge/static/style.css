@@ -30,3 +30,8 @@ td { overflow-wrap: anywhere; }
 pre { margin: 8px 0; padding: 12px; overflow-x: auto; border-radius: 4px; background: #f7f8f9; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
 code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
 .offscreen { position: fixed; top: 0; left: -9999px; }
+.steps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.linkish { padding: 6px 4px; border: 0; background: none; color: #0c66e4; font-size: 13px; text-decoration: underline; }
+.linkish:hover { background: none; }
+.sample-result { margin-top: 12px; }
+.sample-result .tag { margin-right: 8px; }

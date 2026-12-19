@@ -90,7 +90,10 @@ Set the shared webhook secret in your Forge environment:
 forge variables set PREFLIGHT_WEBHOOK_SECRET <your-random-secret>
 ```
 
-### 2. Configure Bitbucket Pipelines
+### 2. Try it without Bitbucket (3 clicks)
+Open a Jira project → **More** → **Preflight Verified Fix Loop** → **Try with sample data**. The three buttons send a sample scan report through the same fix loop the pipeline uses: the first creates a sample ticket (Detected), the second marks it Failed, the third marks it Verified. No webhook address or secret is needed. The project needs one unreleased release (**Project → Releases**).
+
+### 3. Configure Bitbucket Pipelines
 1. Add two secured repository/workspace Pipelines variables:
    - `PREFLIGHT_WEBTRIGGER_URL` (copy it from the Preflight page in Jira: open a project → **More** → **Preflight Verified Fix Loop**)
    - `PREFLIGHT_WEBHOOK_SECRET` (matching your Forge variable)

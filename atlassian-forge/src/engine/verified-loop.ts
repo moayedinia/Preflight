@@ -37,6 +37,8 @@ export interface PipeReportPayload {
   branch?: string;
   project_key?: string;
   fix_version?: string;
+  /** Optional first line of the ticket description, saying where the report came from. */
+  source_note?: string;
   tests_passed: boolean;
   test_status?: TestStatus;
   test_summary?: string;
@@ -345,6 +347,7 @@ export async function processPipeReport(
 
     const summary = `[Preflight ${finding.defect_id}] ${finding.rule} in ${finding.file}:${finding.line}`;
     const description = [
+      ...(report.source_note ? [String(report.source_note)] : []),
       `Detected by Preflight Verified Fix Loop on commit ${report.commit_hash.slice(0, 8)}.`,
       `Pull Request: ${prLabel}`,
       `File: ${finding.file}:${finding.line}`,

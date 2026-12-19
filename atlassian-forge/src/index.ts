@@ -24,7 +24,8 @@ import {
   type VerifiedLoopStore,
 } from './engine/verified-loop';
 import { buildProjectOverview } from './engine/overview';
-import { sharedForgeJira, sharedForgeStore } from './storage/forge-store';
+import { getSampleRun, runSampleStep, startSampleRunOver } from './engine/sample-run';
+import { listProjectVersions, sharedForgeJira, sharedForgeStore, sharedSampleRuns } from './storage/forge-store';
 
 // 1. Forge UI Resolver for Jira Project Page, Jira Issue Panel & Setup Page
 const ResolverCtor = (ResolverModule as any).default ?? ResolverModule;
@@ -40,6 +41,21 @@ resolver.define('getProjectOverview', async (req: any) => {
   // The project comes from Jira's own context, never from the page.
   const projectKey = (req.context as any)?.extension?.project?.key || '';
   return await buildProjectOverview(projectKey, sharedForgeStore);
+});
+
+// "Try with sample data". These run only from the Jira page: the project comes from
+// Jira's context, and the web trigger (with its signature check) is not involved.
+const projectOf = (req: any): string => (req.context as any)?.extension?.project?.key || '';
+
+resolver.define('getSampleRun', async (req: any) => getSampleRun(projectOf(req), sharedSampleRuns));
+
+resolver.define('resetSampleRun', async (req: any) => startSampleRunOver(projectOf(req), sharedSampleRuns));
+
+resolver.define('runSampleStep', async (req: any) => {
+  return await runSampleStep(
+    { projectKey: projectOf(req), step: Number((req.payload as any)?.step) },
+    { store: sharedForgeStore, jira: sharedForgeJira, runs: sharedSampleRuns, listVersions: listProjectVersions }
+  );
 });
 
 // Each Jira site has its own webhook address, so the page asks Forge for it.

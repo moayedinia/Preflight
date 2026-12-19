@@ -31,6 +31,18 @@
     <p class="muted">Not checked: runtime behaviour, and lower-severity (Orange and Yellow) findings.</p>
   </section>
 
+  <section class="card" id="sample-card">
+    <h3>Try with sample data</h3>
+    <p class="muted">Runs the real fix loop with a sample scan report. Creates a clearly labelled sample ticket.</p>
+    <div class="steps">
+      <button class="sample-step" data-step="1">1. Scan finds a problem</button>
+      <button class="sample-step" data-step="2" disabled>2. Scan again: still there</button>
+      <button class="sample-step" data-step="3" disabled>3. Scan again: fixed</button>
+      <button id="sample-reset" class="linkish">Start over</button>
+    </div>
+    <p id="sample-result" class="sample-result" aria-live="polite" hidden></p>
+  </section>
+
   <section class="card" id="setup-card">
     <h3>Bitbucket Pipelines setup</h3>
     <div class="card-head"><h4>Webhook address for this Jira site</h4><button id="copy-webhook" disabled>Copy</button></div>

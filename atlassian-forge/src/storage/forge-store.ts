@@ -6,6 +6,7 @@
 import api, { route } from '@forge/api';
 import { kvs, WhereConditions } from '@forge/kvs';
 import { IssueCreationError, pickWorkType } from '../engine/verified-loop';
+import type { JiraVersion, SampleRunState, SampleRunStore } from '../engine/sample-run';
 import type {
   JiraClientAdapter,
   LoopState,
@@ -98,6 +99,25 @@ async function readJiraError(resp: JiraResponse): Promise<string> {
   }
   return raw.trim().slice(0, 300) || `Jira returned status ${resp.status}`;
 }
+
+/** All versions (releases) of a project, in Jira's own order. */
+export async function listProjectVersions(
+  projectKey: string,
+  request: JiraRequest = (path, init) => api.asApp().requestJira(path, init)
+): Promise<JiraVersion[]> {
+  const resp = await request(route`/rest/api/3/project/${projectKey}/versions`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!resp.ok) throw new Error(`could not read the project's releases (${await readJiraError(resp)})`);
+  const versions = await resp.json();
+  return Array.isArray(versions) ? versions : [];
+}
+
+/** One "Try with sample data" run per project. */
+export const sharedSampleRuns: SampleRunStore = {
+  get: (projectKey) => kvs.get<SampleRunState>(`sample:${projectKey}`),
+  set: (projectKey, run) => kvs.set(`sample:${projectKey}`, run),
+};
 
 export class ForgeJiraClientAdapter implements JiraClientAdapter {
   constructor(

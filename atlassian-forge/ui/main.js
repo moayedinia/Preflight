@@ -82,7 +82,7 @@ function renderOverview(data) {
   const hasScans = data.status !== 'no_scans';
   if (!hasScans) {
     setBanner('neutral', 'No scans yet',
-      `No Bitbucket Pipelines report has been received for ${data.projectKey || 'this project'}. Use the setup below to send the first one.`);
+      `No Bitbucket Pipelines report has been received for ${data.projectKey || 'this project'}. Try the sample data below, or use the setup to send the first one.`);
   } else if (data.status === 'blocked') {
     setBanner('bad', 'Not ready',
       `${data.openBlockers} open blocker(s), ${data.failingTestRuns} pull request(s) with failing tests.`);
@@ -140,6 +140,65 @@ async function loadWebhookUrl() {
   }
 }
 
+const sampleButtons = () => [...document.querySelectorAll('.sample-step')];
+
+// Step 1 is always available; 2 and 3 need a ticket from step 1; 2 closes once 3 has run.
+function applySampleRun(run) {
+  const done = new Set(run?.doneSteps || []);
+  for (const button of sampleButtons()) {
+    const step = Number(button.dataset.step);
+    button.disabled = step > 1 && (!done.has(1) || (step === 2 && done.has(3) && !done.has(2)));
+  }
+  $('sample-reset').disabled = false;
+}
+
+function showSampleResult(res) {
+  const box = $('sample-result');
+  const parts = [];
+  if (res.ok) {
+    if (res.state && res.state !== 'None') parts.push(el('span', `tag ${STATES[res.state] || 'neutral'}`, res.state));
+    parts.push((res.duplicate ? 'Already done in this run. ' : '') + res.message + ' ');
+    if (res.issueKey) parts.push(link(`Open ${res.issueKey}`, `/browse/${encodeURIComponent(res.issueKey)}`));
+  } else {
+    parts.push(res.message);
+  }
+  box.replaceChildren(...parts);
+  box.hidden = false;
+}
+
+async function loadSampleRun() {
+  try {
+    applySampleRun(await invoke('getSampleRun'));
+  } catch (e) {
+    console.error('Preflight could not load the sample run', e);
+  }
+}
+
+async function sampleAction(name, payload, working) {
+  for (const button of [...sampleButtons(), $('sample-reset')]) button.disabled = true;
+  $('sample-result').textContent = working;
+  $('sample-result').hidden = false;
+  try {
+    return await invoke(name, payload);
+  } catch (e) {
+    console.error('Preflight could not run the sample action', e);
+    showSampleResult({ ok: false, message: 'Something went wrong. Try again in a moment.' });
+    return null;
+  }
+}
+
+async function runSample(step) {
+  const res = await sampleAction('runSampleStep', { step }, 'Running the sample scan…');
+  if (res) showSampleResult(res);
+  await load(); // Refreshes the tables and the buttons.
+}
+
+async function resetSample() {
+  const run = await sampleAction('resetSampleRun', {}, 'Starting a new run…');
+  if (run) showSampleResult({ ok: false, message: 'New run ready. Tickets from earlier runs stay as they are.' });
+  await loadSampleRun();
+}
+
 async function load() {
   $('refresh').disabled = true;
   setBanner('neutral', 'Loading…', '');
@@ -148,11 +207,13 @@ async function load() {
     const issueKey = context?.extension?.issue?.key;
     if (issueKey) {
       $('setup-card').hidden = true;
+      $('sample-card').hidden = true;
       const res = await invoke('getIssueLoopStatus', { issueKey });
       if (res?.found) setBanner(STATES[res.state] || 'neutral', `${issueKey}: ${res.state}`, res.summary);
       else setBanner('neutral', 'Not tracked by Preflight', `No scan has reported a blocker for ${issueKey}.`);
     } else {
       loadWebhookUrl(); // Runs on its own, so a failure here never hides the results.
+      loadSampleRun();
       const data = await invoke('getProjectOverview');
       renderOverview(data);
       renderSnippet(data.projectKey);
@@ -168,6 +229,8 @@ async function load() {
 }
 
 $('refresh').addEventListener('click', load);
+for (const button of sampleButtons()) button.addEventListener('click', () => runSample(Number(button.dataset.step)));
+$('sample-reset').addEventListener('click', resetSample);
 $('copy-webhook').addEventListener('click', () => copyText($('webhook-url').textContent, $('copy-webhook')));
 $('copy-snippet').addEventListener('click', () => copyText($('snippet').textContent, $('copy-snippet')));
 renderSnippet('');
