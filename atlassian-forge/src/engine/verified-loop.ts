@@ -32,6 +32,8 @@ export interface PipeReportPayload {
   repo_slug: string;
   commit_hash: string;
   pr_id: string;
+  /** Optional link to the pull request. Used as is when it is an http(s) address. */
+  pr_url?: string;
   branch?: string;
   project_key?: string;
   fix_version?: string;
@@ -72,6 +74,7 @@ export interface PrScanRecord {
   workspace: string;
   repoSlug: string;
   prId: string;
+  prUrl?: string;
   projectKey?: string;
   fixVersion?: string;
   latestCommitHash: string;
@@ -105,6 +108,49 @@ export interface JiraClientAdapter {
   }): Promise<{ issueKey: string }>;
   transitionIssue(issueKey: string, targetState: LoopState, doneIfVerified: boolean): Promise<void>;
   addEvidenceComment(issueKey: string, comment: string): Promise<void>;
+}
+
+/** Jira refused to create a ticket. The report was not completed and can be sent again. */
+export class IssueCreationError extends Error {
+  createdIssues: string[] = [];
+
+  constructor(
+    public readonly projectKey: string,
+    public readonly jiraMessage: string,
+    public readonly jiraStatus?: number
+  ) {
+    super(`Could not create issue in project ${projectKey}: ${jiraMessage}`);
+    this.name = 'IssueCreationError';
+  }
+}
+
+export interface JiraWorkType {
+  id: string;
+  name: string;
+  subtask?: boolean;
+  hierarchyLevel?: number;
+}
+
+/** Picks the work type for a blocker: Bug, else Task, else the project's first standard type. */
+export function pickWorkType(types: JiraWorkType[]): { id: string; name: string } | null {
+  const usable = (types ?? []).filter((t) => t && t.id && !t.subtask && (t.hierarchyLevel ?? 0) >= 0);
+  const named = (name: string) => usable.find((t) => String(t.name).trim().toLowerCase() === name);
+  const chosen =
+    named('bug') ?? named('task') ?? usable.find((t) => (t.hierarchyLevel ?? 0) === 0) ?? usable[0];
+  return chosen ? { id: String(chosen.id), name: String(chosen.name) } : null;
+}
+
+/** Link to the pull request, or none when the report does not describe a real one. */
+export function resolvePrUrl(pr: {
+  workspace?: string;
+  repoSlug?: string;
+  prId?: string;
+  prUrl?: string;
+}): string | undefined {
+  const given = String(pr.prUrl ?? '').trim();
+  if (/^https?:\/\/[^\s]+$/i.test(given)) return given;
+  if (!pr.workspace || !pr.repoSlug || !/^[1-9]\d*$/.test(String(pr.prId ?? ''))) return undefined;
+  return `https://bitbucket.org/${encodeURIComponent(pr.workspace)}/${encodeURIComponent(pr.repoSlug)}/pull-requests/${pr.prId}`;
 }
 
 export class InMemoryVerifiedLoopStore implements VerifiedLoopStore {
@@ -190,7 +236,13 @@ export async function processPipeReport(
 
   const now = new Date().toISOString();
   const projectKey = report.project_key || 'SHOP';
-  const prUrl = `https://bitbucket.org/${report.workspace}/${report.repo_slug}/pull-requests/${report.pr_id}`;
+  const prUrl = resolvePrUrl({
+    workspace: report.workspace,
+    repoSlug: report.repo_slug,
+    prId: report.pr_id,
+    prUrl: report.pr_url,
+  });
+  const prLabel = prUrl ?? (report.pr_id ? `${report.repo_slug} #${report.pr_id}` : `${report.repo_slug} (no pull request)`);
   const currentFingerprints = new Set(report.findings.map((f) => f.fingerprint));
   const previousOpenFingerprints = new Set((existingPr?.openBlockers ?? []).map((b) => b.fingerprint));
   // Only blockers newly introduced in THIS run should fail a fixed issue in the same file
@@ -207,11 +259,35 @@ export async function processPipeReport(
   const activeIssueKeys = new Set<string>(existingPr?.issueKeys ?? []);
   const trackedFingerprints = new Set<string>();
 
+  const buildPrRecord = (processedCommits: string[]): PrScanRecord => ({
+    prKey,
+    workspace: report.workspace,
+    repoSlug: report.repo_slug,
+    prId: report.pr_id,
+    prUrl: prUrl ?? existingPr?.prUrl,
+    projectKey,
+    fixVersion: report.fix_version ?? existingPr?.fixVersion,
+    latestCommitHash: report.commit_hash,
+    testsPassed: !testsFailed,
+    testStatus,
+    testSummary: report.test_summary,
+    openBlockers: report.findings,
+    openBlockerCount: report.findings.length,
+    processedCommits,
+    issueKeys: Array.from(activeIssueKeys),
+    updatedAt: now,
+  });
+
   // 1. Evaluate all previously tracked issues on this PR
   for (const issueKey of activeIssueKeys) {
     const issue = await store.getIssueRecord(issueKey);
     if (!issue) continue;
     trackedFingerprints.add(issue.fingerprint);
+
+    // Already handled for this commit by an earlier attempt that did not finish
+    if (issue.lastCheckedCommit === report.commit_hash) {
+      continue;
+    }
 
     // Already verified and still absent in this commit -> keep Verified
     if (issue.state === 'Verified' && !currentFingerprints.has(issue.fingerprint)) {
@@ -270,21 +346,36 @@ export async function processPipeReport(
     const summary = `[Preflight ${finding.defect_id}] ${finding.rule} in ${finding.file}:${finding.line}`;
     const description = [
       `Detected by Preflight Verified Fix Loop on commit ${report.commit_hash.slice(0, 8)}.`,
-      `Pull Request: ${prUrl}`,
+      `Pull Request: ${prLabel}`,
       `File: ${finding.file}:${finding.line}`,
       `Fingerprint: ${finding.fingerprint}`,
       `Explanation: ${finding.explanation}`,
       `Repair Prompt:\n${finding.repair_prompt}`,
     ].join('\n\n');
 
-    const { issueKey } = await jira.createBlockerIssue({
-      projectKey,
-      fixVersion: report.fix_version,
-      summary,
-      description,
-      prUrl,
-      finding,
-    });
+    let issueKey: string;
+    try {
+      ({ issueKey } = await jira.createBlockerIssue({
+        projectKey,
+        fixVersion: report.fix_version,
+        summary,
+        description,
+        prUrl: prUrl ?? '',
+        finding,
+      }));
+    } catch (err) {
+      const failure =
+        err instanceof IssueCreationError
+          ? err
+          : new IssueCreationError(projectKey, err instanceof Error ? err.message : String(err));
+      failure.createdIssues = createdIssues;
+      // Remember tickets already created so a retry does not create them twice.
+      // The commit is not added to processedCommits, so the retry is not a duplicate.
+      if (createdIssues.length > 0) {
+        await store.savePrRecord(buildPrRecord(existingPr?.processedCommits ?? []));
+      }
+      throw failure;
+    }
 
     const newRecord: TrackedIssueRecord = {
       issueKey,
@@ -318,25 +409,7 @@ export async function processPipeReport(
     createdIssues.push(issueKey);
   }
 
-  const updatedPr: PrScanRecord = {
-    prKey,
-    workspace: report.workspace,
-    repoSlug: report.repo_slug,
-    prId: report.pr_id,
-    projectKey,
-    fixVersion: report.fix_version ?? existingPr?.fixVersion,
-    latestCommitHash: report.commit_hash,
-    testsPassed: !testsFailed,
-    testStatus,
-    testSummary: report.test_summary,
-    openBlockers: report.findings,
-    openBlockerCount: report.findings.length,
-    processedCommits: [...(existingPr?.processedCommits ?? []), report.commit_hash],
-    issueKeys: Array.from(activeIssueKeys),
-    updatedAt: now,
-  };
-
-  await store.savePrRecord(updatedPr);
+  await store.savePrRecord(buildPrRecord([...(existingPr?.processedCommits ?? []), report.commit_hash]));
 
   return {
     duplicate: false,

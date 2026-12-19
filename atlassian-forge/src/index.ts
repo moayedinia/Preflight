@@ -16,6 +16,7 @@ import {
 import {
   buildPrKey,
   evaluateMergeCheck,
+  IssueCreationError,
   processPipeReport,
   verifyWebhookSignature,
   type JiraClientAdapter,
@@ -146,12 +147,37 @@ export async function handleWebTrigger(
     };
   }
 
-  const result = await processPipeReport(payload, store, jira);
-  return {
-    statusCode: 200,
-    headers: { 'Content-Type': ['application/json'] },
-    body: JSON.stringify({ status: 'ok', ...result }),
-  };
+  try {
+    const result = await processPipeReport(payload, store, jira);
+    return {
+      statusCode: 200,
+      headers: { 'Content-Type': ['application/json'] },
+      body: JSON.stringify({ status: 'ok', ...result }),
+    };
+  } catch (err) {
+    const commit = String(payload?.commit_hash ?? '').slice(0, 8);
+    if (err instanceof IssueCreationError) {
+      console.error(`[preflight] ${err.message} (commit ${commit}, Jira status ${err.jiraStatus ?? 'n/a'})`);
+      return {
+        statusCode: 422,
+        headers: { 'Content-Type': ['application/json'] },
+        body: JSON.stringify({
+          status: 'error',
+          error: err.message,
+          projectKey: err.projectKey,
+          createdIssues: err.createdIssues,
+          retry: 'Fix the cause, then send the same report again. It will not be treated as a duplicate.',
+        }),
+      };
+    }
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error(`[preflight] Could not process the report for commit ${commit}: ${detail}`);
+    return {
+      statusCode: 500,
+      headers: { 'Content-Type': ['application/json'] },
+      body: JSON.stringify({ status: 'error', error: `Preflight could not process the report: ${detail}` }),
+    };
+  }
 }
 
 export async function webTriggerHandler(request: {

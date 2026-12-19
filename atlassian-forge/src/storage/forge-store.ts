@@ -5,6 +5,7 @@
 
 import api, { route } from '@forge/api';
 import { kvs, WhereConditions } from '@forge/kvs';
+import { IssueCreationError, pickWorkType } from '../engine/verified-loop';
 import type {
   JiraClientAdapter,
   LoopState,
@@ -62,7 +63,70 @@ export class ForgeVerifiedLoopStore implements VerifiedLoopStore {
   }
 }
 
+export interface WorkTypeChoice {
+  id: string;
+  name: string;
+}
+
+type JiraResponse = { ok: boolean; status: number; text(): Promise<string>; json(): Promise<any> };
+export type JiraRequest = (path: any, init?: any) => Promise<JiraResponse>;
+
+export interface WorkTypeCache {
+  get(projectKey: string): Promise<WorkTypeChoice | undefined>;
+  set(projectKey: string, choice: WorkTypeChoice): Promise<void>;
+  delete(projectKey: string): Promise<void>;
+}
+
+const kvsWorkTypeCache: WorkTypeCache = {
+  get: (projectKey) => kvs.get<WorkTypeChoice>(`worktype:${projectKey}`),
+  set: (projectKey, choice) => kvs.set(`worktype:${projectKey}`, choice),
+  delete: (projectKey) => kvs.delete(`worktype:${projectKey}`),
+};
+
+/** Turns Jira's error body into one readable line. */
+async function readJiraError(resp: JiraResponse): Promise<string> {
+  const raw = await resp.text().catch(() => '');
+  try {
+    const data = JSON.parse(raw);
+    const parts = [
+      ...(Array.isArray(data?.errorMessages) ? data.errorMessages : []),
+      ...Object.entries(data?.errors ?? {}).map(([field, message]) => `${field}: ${message}`),
+    ].filter(Boolean);
+    if (parts.length) return parts.join('; ');
+  } catch {
+    // Not JSON: fall through to the raw text.
+  }
+  return raw.trim().slice(0, 300) || `Jira returned status ${resp.status}`;
+}
+
 export class ForgeJiraClientAdapter implements JiraClientAdapter {
+  constructor(
+    private readonly request: JiraRequest = (path, init) => api.asApp().requestJira(path, init),
+    private readonly workTypes: WorkTypeCache = kvsWorkTypeCache
+  ) {}
+
+  /** Reads the project's work types from Jira and picks one for blocker tickets. */
+  private async lookupWorkType(projectKey: string): Promise<WorkTypeChoice> {
+    const resp = await this.request(route`/rest/api/3/project/${projectKey}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!resp.ok) {
+      const reason =
+        resp.status === 404
+          ? 'the project was not found, or Preflight cannot access it'
+          : await readJiraError(resp);
+      throw new IssueCreationError(projectKey, reason, resp.status);
+    }
+    const project = await resp.json();
+    const choice = pickWorkType(project?.issueTypes ?? []);
+    if (!choice) {
+      throw new IssueCreationError(projectKey, 'the project has no work type that Preflight can use');
+    }
+    // The cache only saves a lookup, so a storage failure must not stop the ticket.
+    await this.workTypes.set(projectKey, choice).catch(() => undefined);
+    return choice;
+  }
+
   async createBlockerIssue(input: {
     projectKey: string;
     fixVersion?: string;
@@ -74,7 +138,6 @@ export class ForgeJiraClientAdapter implements JiraClientAdapter {
     const fields: Record<string, any> = {
       project: { key: input.projectKey },
       summary: input.summary,
-      issuetype: { name: 'Bug' },
       labels: ['preflight-blocker', input.finding.defect_id.toLowerCase()],
       description: {
         type: 'doc',
@@ -92,15 +155,24 @@ export class ForgeJiraClientAdapter implements JiraClientAdapter {
       fields.fixVersions = [{ name: input.fixVersion }];
     }
 
-    const resp = await api.asApp().requestJira(route`/rest/api/3/issue`, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields }),
-    });
+    const post = (workType: WorkTypeChoice) =>
+      this.request(route`/rest/api/3/issue`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: { ...fields, issuetype: { id: workType.id } } }),
+      });
+
+    const remembered = await this.workTypes.get(input.projectKey).catch(() => undefined);
+    let resp = await post(remembered ?? (await this.lookupWorkType(input.projectKey)));
+
+    // The remembered type may have been removed from the project: look again once.
+    if (!resp.ok && remembered && (resp.status === 400 || resp.status === 404)) {
+      await this.workTypes.delete(input.projectKey).catch(() => undefined);
+      resp = await post(await this.lookupWorkType(input.projectKey));
+    }
 
     if (!resp.ok) {
-      const errText = await resp.text();
-      throw new Error(`Jira issue creation failed (${resp.status}): ${errText}`);
+      throw new IssueCreationError(input.projectKey, await readJiraError(resp), resp.status);
     }
     const created = await resp.json();
     return { issueKey: created.key };

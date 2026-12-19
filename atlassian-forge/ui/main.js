@@ -96,9 +96,8 @@ function renderOverview(data) {
   $('prs').replaceChildren(...data.pullRequests.map((pr) => {
     const [cls, label] = TESTS[pr.testStatus] || ['neutral', pr.testStatus];
     const name = `${pr.repoSlug} #${pr.prId}`;
-    const url = `https://bitbucket.org/${encodeURIComponent(pr.workspace)}/${encodeURIComponent(pr.repoSlug)}/pull-requests/${encodeURIComponent(pr.prId)}`;
     return row([
-      pr.prId ? link(name, url) : pr.repoSlug,
+      pr.prUrl ? link(name, pr.prUrl) : (pr.prId ? name : pr.repoSlug),
       pr.fixVersion || '-', pr.commit, el('span', `tag ${cls}`, label), pr.openBlockers,
       new Date(pr.updatedAt).toLocaleString(),
     ]);

@@ -3,6 +3,7 @@
  * With no reports it says so; it never substitutes sample data.
  */
 
+import { resolvePrUrl } from './verified-loop';
 import type { PrScanRecord, TrackedIssueRecord, VerifiedLoopStore } from './verified-loop';
 
 export type OverviewStatus = 'no_scans' | 'blocked' | 'clear';
@@ -43,6 +44,7 @@ export async function buildProjectOverview(projectKey: string, store: VerifiedLo
       workspace: pr.workspace,
       repoSlug: pr.repoSlug,
       prId: pr.prId,
+      prUrl: resolvePrUrl(pr) ?? '',
       fixVersion: pr.fixVersion ?? '',
       commit: pr.latestCommitHash.slice(0, 8),
       testStatus: pr.testStatus,
